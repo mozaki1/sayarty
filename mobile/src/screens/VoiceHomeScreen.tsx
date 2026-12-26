@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { colors } from '../theme/colors';
 import { AppLang } from '../types/sayarty';
@@ -17,6 +19,7 @@ import { AppLang } from '../types/sayarty';
 interface Props {
   lang: AppLang;
   loading: boolean;
+  serverVoiceAiReady: boolean;
   onVoiceSearch: (args: { transcriptText?: string; audioBase64?: string; audioMimeType?: string }) => Promise<void>;
 }
 
@@ -35,13 +38,40 @@ const IRAQI_EXAMPLES = [
   },
 ];
 
-export function VoiceHomeScreen({ lang, loading, onVoiceSearch }: Props) {
+export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSearch }: Props) {
   const { isRecording, startRecording, stopAndEncodeBase64 } = useVoiceRecorder();
+  const { supported: webSpeechSupported, isWebListening, startWebSpeech, stopWebSpeech } = useBrowserIraqiSpeech();
   const [typedQuery, setTypedQuery] = useState('');
+  const [voiceLang, setVoiceLang] = useState<'ar-IQ' | 'en-US'>('ar-IQ');
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
+
+  const activeListening = isRecording || isWebListening;
+  const useBrowserFallback = Platform.OS === 'web' && !serverVoiceAiReady && webSpeechSupported;
 
   async function handleMicPress() {
     if (loading) return;
+    setVoiceNote(null);
+
+    // Instant zero-key Iraqi Arabic (ar-IQ) mic on Chrome/Edge when GEMINI_API_KEY isn't set yet
+    if (useBrowserFallback) {
+      if (isWebListening) {
+        stopWebSpeech();
+        return;
+      }
+      startWebSpeech(
+        voiceLang,
+        (transcript) => {
+          setTypedQuery(transcript);
+          setVoiceNote(t(`سمعتك: «${transcript}»`, `Heard: "${transcript}"`));
+          void onVoiceSearch({ transcriptText: transcript });
+        },
+        (errMsg) => {
+          setVoiceNote(errMsg);
+        }
+      );
+      return;
+    }
 
     if (!isRecording) {
       try {
@@ -94,24 +124,41 @@ export function VoiceHomeScreen({ lang, loading, onVoiceSearch }: Props) {
         disabled={loading}
         style={({ pressed }) => [
           styles.micButton,
-          isRecording && styles.micButtonRecording,
+          activeListening && styles.micButtonRecording,
           pressed && { opacity: 0.9 },
         ]}
       >
         {loading ? (
           <ActivityIndicator size="large" color={colors.primaryText} />
         ) : (
-          <Ionicons name={isRecording ? 'stop' : 'mic'} size={42} color={colors.primaryText} />
+          <Ionicons name={activeListening ? 'stop' : 'mic'} size={42} color={colors.primaryText} />
         )}
       </Pressable>
 
-      <Text style={[styles.micHint, isRecording && { color: colors.danger }]}>
+      <Text style={[styles.micHint, activeListening && { color: colors.danger }]}>
         {loading
           ? t('جاري البحث في محرك «سيارتي»...', 'Searching Sayarty closed engine...')
-          : isRecording
-            ? t('أسمعك الآن... اضغط مرة ثانية للإرسال', 'Listening... tap again to search')
-            : t('اضغط المايك واحچي بالعراقي', 'Tap the mic and speak in Iraqi')}
+          : activeListening
+            ? t('أسمعك الآن... احچي بالعراقي!', 'Listening now... speak in Iraqi!')
+            : useBrowserFallback
+              ? voiceLang === 'ar-IQ'
+                ? t('المايك مضبوط على العراقي (ar-IQ) — اضغط واحچي!', 'Mic set to Iraqi Arabic (ar-IQ) — tap & speak!')
+                : t('المايك مضبوط على الإنكليزي (en-US) — اضغط واحچي!', 'Mic set to English (en-US) — tap & speak!')
+              : t('اضغط المايك واحچي بالعراقي', 'Tap the mic and speak in Iraqi')}
       </Text>
+      {useBrowserFallback && (
+        <Pressable
+          onPress={() => setVoiceLang(voiceLang === 'ar-IQ' ? 'en-US' : 'ar-IQ')}
+          style={styles.voiceLangPill}
+        >
+          <Text style={styles.voiceLangText}>
+            {voiceLang === 'ar-IQ'
+              ? t('لغة المايك: عراقي (ar-IQ) · اضغط للتبديل', 'Voice Mic: Iraqi Arabic (ar-IQ) · Tap to switch')
+              : t('لغة المايك: English (en-US) · اضغط للعراقي', 'Voice Mic: English (en-US) · Tap for Iraqi')}
+          </Text>
+        </Pressable>
+      )}
+      {voiceNote && <Text style={styles.voiceNoteText}>{voiceNote}</Text>}
 
       {/* Quick Iraqi Text Fallback (handy for quiet places or rapid testing) */}
       <View style={styles.inputRow}>
@@ -201,6 +248,25 @@ const styles = StyleSheet.create({
   },
   micHint: {
     fontSize: 13,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  voiceNoteText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.primary,
+    textAlign: 'center',
+  },
+  voiceLangPill: {
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  voiceLangText: {
+    fontSize: 12,
     fontWeight: '600',
     color: colors.textMuted,
   },

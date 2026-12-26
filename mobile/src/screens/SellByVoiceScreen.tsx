@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,24 +13,30 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { sayartyApi } from '../api/sayartyApi';
+import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { colors } from '../theme/colors';
 import { AppLang, RankedCarDto, VoiceListingDraftResponse } from '../types/sayarty';
 
 interface Props {
   lang: AppLang;
+  serverVoiceAiReady: boolean;
   onPublished: (newCar: RankedCarDto) => void;
 }
 
 const SAMPLE_DEALER_SPEECH =
   'سانتافي 2022 رمادي، وارد خليجي، ماشية 35 ألف، بدون صبغ، رقم بغداد، السعر 3 شدات و 20 ورقة وبيها مجال';
 
-export function SellByVoiceScreen({ lang, onPublished }: Props) {
+export function SellByVoiceScreen({ lang, serverVoiceAiReady, onPublished }: Props) {
   const { isRecording, startRecording, stopAndEncodeBase64 } = useVoiceRecorder();
+  const { supported: webSpeechSupported, isWebListening, startWebSpeech, stopWebSpeech } = useBrowserIraqiSpeech();
   const [photos, setPhotos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState<VoiceListingDraftResponse | null>(null);
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
+
+  const activeListening = isRecording || isWebListening;
+  const useBrowserFallback = Platform.OS === 'web' && !serverVoiceAiReady && webSpeechSupported;
 
   async function pickPhotos() {
     const res = await ImagePicker.launchImageLibraryAsync({
@@ -45,6 +52,33 @@ export function SellByVoiceScreen({ lang, onPublished }: Props) {
 
   async function handleMicPress() {
     if (loading) return;
+
+    if (useBrowserFallback) {
+      if (isWebListening) {
+        stopWebSpeech();
+        return;
+      }
+      startWebSpeech(
+        'ar-IQ',
+        async (transcript) => {
+          setLoading(true);
+          try {
+            const extracted = await sayartyApi.createVoiceListingDraft({
+              transcriptText: transcript,
+              showroomNameAr: 'معرض أبو زينب — بغداد',
+              dealerPhone: '+9647701234567',
+            });
+            setDraft(extracted);
+          } catch (err) {
+            Alert.alert(t('خطأ', 'Error'), err instanceof Error ? err.message : String(err));
+          } finally {
+            setLoading(false);
+          }
+        },
+        (errMsg) => Alert.alert(t('تنبيه', 'Notice'), errMsg)
+      );
+      return;
+    }
 
     if (!isRecording) {
       const ok = await startRecording();
@@ -162,17 +196,17 @@ export function SellByVoiceScreen({ lang, onPublished }: Props) {
         <Pressable
           onPress={handleMicPress}
           disabled={loading}
-          style={[styles.micBtn, isRecording && { backgroundColor: colors.danger }]}
+          style={[styles.micBtn, activeListening && { backgroundColor: colors.danger }]}
         >
           {loading ? (
             <ActivityIndicator color={colors.primaryText} />
           ) : (
-            <Ionicons name={isRecording ? 'stop' : 'mic'} size={30} color={colors.primaryText} />
+            <Ionicons name={activeListening ? 'stop' : 'mic'} size={30} color={colors.primaryText} />
           )}
         </Pressable>
         <Text style={styles.sampleQuote}>
-          {isRecording
-            ? t('أسمعك... اضغط مرة ثانية لإنهاء التسجيل', 'Recording... tap again to auto-fill')
+          {activeListening
+            ? t('أسمعك الآن... احچي مواصفات السيارة بالعراقي!', 'Listening... describe your car in Iraqi!')
             : t(`مثال: «${SAMPLE_DEALER_SPEECH}»`, `Example: "${SAMPLE_DEALER_SPEECH}"`)}
         </Text>
         <Pressable onPress={handleSampleExtract} disabled={loading} style={styles.tryBtn}>

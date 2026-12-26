@@ -43,8 +43,16 @@ export function ResultsScreen({
 
   return (
     <View style={styles.root}>
-      {/* Sayarty Iraqi Reply & Understood Filter Chips */}
+      {/* Sayarty Iraqi Reply, Transcript Heard & Understood Filter Chips */}
       <View style={styles.summaryCard}>
+        {searchResult?.transcriptAr ? (
+          <View style={styles.heardRow}>
+            <Ionicons name="mic-outline" size={14} color={colors.primary} />
+            <Text style={[styles.heardText, { textAlign: lang === 'ar' ? 'right' : 'left' }]}>
+              {t(`سمعتك: «${searchResult.transcriptAr}»`, `Heard: "${searchResult.transcriptAr}"`)}
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.summaryHeader}>
           <Text style={[styles.replyText, { textAlign: lang === 'ar' ? 'right' : 'left' }]}>
             {searchResult
@@ -177,6 +185,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: 10,
+  },
+  heardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surfaceAlt,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  heardText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
   },
   replyText: {
     flex: 1,

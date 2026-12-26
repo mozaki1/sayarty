@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Platform } from 'react-native';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
@@ -12,9 +13,26 @@ export interface RecordedAudioPayload {
   mimeType: string;
 }
 
+async function blobUriToBase64(uri: string): Promise<{ base64: string; mimeType: string }> {
+  const res = await fetch(uri);
+  const blob = await res.blob();
+  const mimeType = blob.type || 'audio/webm';
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Failed to read recorded web audio.'));
+    reader.readAsDataURL(blob);
+  });
+  return { base64, mimeType };
+}
+
 /**
- * Reusable React Native hook for real microphone recording on iOS & Android.
- * Records compressed m4a/mp4 audio and encodes it to Base64 for our closed server API.
+ * Reusable React Native hook for real microphone recording on iOS, Android & Web.
+ * Encodes audio to Base64 for our closed .NET server API (zero AI keys on device!).
  */
 export function useVoiceRecorder() {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -26,10 +44,12 @@ export function useVoiceRecorder() {
       return false;
     }
 
-    await setAudioModeAsync({
-      allowsRecording: true,
-      playsInSilentMode: true,
-    });
+    if (Platform.OS !== 'web') {
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+    }
 
     await recorder.prepareToRecordAsync();
     recorder.record();
@@ -46,6 +66,10 @@ export function useVoiceRecorder() {
 
     const uri = recorder.uri;
     if (!uri) return null;
+
+    if (Platform.OS === 'web') {
+      return await blobUriToBase64(uri);
+    }
 
     const file = new File(uri);
     const base64 = await file.base64();

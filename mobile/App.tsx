@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert,
   I18nManager,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -31,6 +32,7 @@ export default function App() {
   const [allCars, setAllCars] = useState<RankedCarDto[]>([]);
   const [searchResult, setSearchResult] = useState<VoiceSearchResponse | null>(null);
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
+  const [serverVoiceAiReady, setServerVoiceAiReady] = useState(false);
 
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
 
@@ -40,7 +42,11 @@ export default function App() {
 
   async function loadInitialListings() {
     try {
-      const cars = await sayartyApi.getAllListings();
+      const [health, cars] = await Promise.all([
+        sayartyApi.checkHealth(),
+        sayartyApi.getAllListings(),
+      ]);
+      setServerVoiceAiReady(health.voiceAudioAiConfigured);
       setAllCars(cars);
       setServerOnline(true);
     } catch {
@@ -103,7 +109,8 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <View style={styles.webBackdrop}>
+        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
 
         {/* Clean Top App Header */}
@@ -139,7 +146,12 @@ export default function App() {
               onBack={() => setSelectedCar(null)}
             />
           ) : activeTab === 'voice' ? (
-            <VoiceHomeScreen lang={lang} loading={loading} onVoiceSearch={handleVoiceSearch} />
+            <VoiceHomeScreen
+              lang={lang}
+              loading={loading}
+              serverVoiceAiReady={serverVoiceAiReady}
+              onVoiceSearch={handleVoiceSearch}
+            />
           ) : activeTab === 'results' ? (
             <ResultsScreen
               lang={lang}
@@ -155,7 +167,11 @@ export default function App() {
               onBackToMic={() => setActiveTab('voice')}
             />
           ) : (
-            <SellByVoiceScreen lang={lang} onPublished={handleCarPublished} />
+            <SellByVoiceScreen
+              lang={lang}
+              serverVoiceAiReady={serverVoiceAiReady}
+              onPublished={handleCarPublished}
+            />
           )}
         </View>
 
@@ -228,13 +244,21 @@ export default function App() {
           </Pressable>
         </View>
       </SafeAreaView>
+      </View>
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
+  webBackdrop: {
+    flex: 1,
+    backgroundColor: Platform.OS === 'web' ? '#E5ECE9' : colors.bg,
+    alignItems: 'center',
+  },
   safeArea: {
     flex: 1,
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 430 : undefined,
     backgroundColor: colors.bg,
   },
   header: {

@@ -23,6 +23,23 @@ public sealed class SayartyRanker(
         var now = nowUtc ?? DateTimeOffset.UtcNow;
         var allCars = catalog.ToList();
 
+        // Guard: if user spoke something non-empty, but NO car filter or intent was understood at all,
+        // tell them honestly instead of pretending it was an exact match for all 21 cars!
+        if (!string.IsNullOrWhiteSpace(query.RawTranscript) && !HasAnyRecognizedIntent(query))
+        {
+            var topClean = allCars
+                .Where(c => c.FloodFree && c.CleanlinessScore >= 85)
+                .OrderByDescending(c => ComputeScore(c, query, now))
+                .Take(4)
+                .ToList();
+
+            return new RankerOutcome(
+                ExactMatch: false,
+                RelaxedReasonAr: $"ما التقطت نوع السيارة بوضوح من: «{query.RawTranscript}» — تأكد المايك على العراقي وجرّب مرة ثانية!",
+                RelaxedReasonEn: $"Didn't catch a car name from \"{query.RawTranscript}\" — make sure Mic is set to Iraqi Arabic (ar-IQ) and try again!",
+                Cars: ScoreAndSort(topClean, query, now));
+        }
+
         var strictMatches = FilterCars(allCars, query).ToList();
         if (strictMatches.Count > 0)
         {
@@ -152,10 +169,35 @@ public sealed class SayartyRanker(
             if (q.RequireFloodFree == true && !c.FloodFree) return false;
             if (q.IsNegotiable.HasValue && c.IsNegotiable != q.IsNegotiable.Value) return false;
             if (q.AcceptsTradeIn == true && !c.AcceptsTradeIn) return false;
+            if (q.PreferFamilyFriendly && q.ModelKeys.Count == 0 && !c.IsFamilyFriendly) return false;
+            if (q.PreferFuelEfficient && q.ModelKeys.Count == 0 && !c.IsFuelEfficient) return false;
 
             return true;
         });
     }
+
+    private static bool HasAnyRecognizedIntent(ParsedIraqiQuery q) =>
+        q.ModelKeys.Count > 0 ||
+        q.MakeKeys.Count > 0 ||
+        q.MinYear.HasValue ||
+        q.MaxYear.HasValue ||
+        q.ColorKey is not null ||
+        q.BodyType.HasValue ||
+        q.MinPriceUsd.HasValue ||
+        q.MaxPriceUsd.HasValue ||
+        q.ImportSpec.HasValue ||
+        q.PlateCityKey is not null ||
+        q.RequireZeroPaint == true ||
+        q.RequireCleanChassis == true ||
+        q.RequireIntactAirbags == true ||
+        q.RequireFloodFree == true ||
+        q.IsNegotiable.HasValue ||
+        q.AcceptsTradeIn == true ||
+        q.PreferFuelEfficient ||
+        q.PreferFamilyFriendly ||
+        q.PreferLoqta ||
+        q.RefineCheaper ||
+        q.RefineNewer;
 
     private List<RankedCarDto> ScoreAndSort(List<CarListing> cars, ParsedIraqiQuery q, DateTimeOffset now)
     {

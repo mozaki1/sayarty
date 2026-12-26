@@ -1,11 +1,50 @@
-@Sayarty.Api_HostAddress = http://localhost:5281
+@Sayarty_Host = http://localhost:5281
 
-GET {{Sayarty.Api_HostAddress}}/openapi/v1.json
+### 1. Health Check
+GET {{Sayarty_Host}}/health
 Accept: application/json
 
-###
-
-GET {{Sayarty.Api_HostAddress}}/weatherforecast/
+### 2. Browse All Ranked Iraqi Cars (21 Seed Listings)
+GET {{Sayarty_Host}}/api/v1/listings
 Accept: application/json
 
-###
+### 3. Iraqi Voice Search — Tucson / Sportage 2021, Zero Paint, Baghdad, Under 2.5 Shadda
+POST {{Sayarty_Host}}/api/v1/voice/search
+Content-Type: application/json
+
+{
+  "transcriptText": "أكو توسان أو سبورتج 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين ونص؟",
+  "lang": "ar"
+}
+
+### 4. Iraqi Voice Search — Monica (Land Cruiser) 2020 GCC Under 6 Shadda
+POST {{Sayarty_Host}}/api/v1/voice/search
+Content-Type: application/json
+
+{
+  "transcriptText": "أكو مونيكا 2020 خليجي بدون صبغ جوة 6 شدات وبيها مجال؟",
+  "lang": "ar"
+}
+
+### 5. Smart "ماكو ... بس أكو" Relaxation Test (Tight Budget $21,500)
+POST {{Sayarty_Host}}/api/v1/voice/search
+Content-Type: application/json
+
+{
+  "transcriptText": "أكو توسان 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين و 15 ورقة؟",
+  "lang": "ar"
+}
+
+### 6. 15-Second Voice-to-List Draft (Showroom Auto-Fill)
+POST {{Sayarty_Host}}/api/v1/voice/listing-draft
+Content-Type: application/json
+
+{
+  "transcriptText": "سانتافي 2022 رمادي، وارد خليجي، ماشية 35 ألف، بدون صبغ، رقم بغداد، السعر 3 شدات و 20 ورقة وبيها مجال",
+  "showroomNameAr": "معرض أبو زينب — بغداد",
+  "dealerPhone": "+9647701234567"
+}
+
+### 7. Inspect Private Iraqi Data Flywheel Logs
+GET {{Sayarty_Host}}/api/v1/flywheel/logs
+Accept: application/json

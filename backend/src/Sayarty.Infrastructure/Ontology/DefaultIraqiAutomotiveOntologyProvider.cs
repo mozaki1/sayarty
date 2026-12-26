@@ -15,7 +15,7 @@ public sealed class DefaultIraqiAutomotiveOntologyProvider : IIraqiOntologyProvi
     public IReadOnlyList<ModelDefinition> Models { get; } =
     [
         new("toyota", "تويوتا", "Toyota", "land_cruiser", "لاندكروزر (مونيكا)", "Land Cruiser", BodyType.Suv,
-            ["مونيكا", "مونيكه", "لاندكروز", "لاندكروزر", "لاند كروزر", "جيكسار", "فيكسار", "gxr", "vxr", "land cruiser", "landcruiser", "monica"]),
+            ["مونيكا", "مونيكه", "لاندكروز", "لاند كروز", "لاندكروزر", "لاند كروزر", "كروزر", "جيكسار", "فيكسار", "gxr", "vxr", "land cruiser", "landcruiser", "landcrouser", "cruiser", "monica"]),
         new("toyota", "تويوتا", "Toyota", "prado", "برادو", "Prado", BodyType.Suv,
             ["برادو", "برادوا", "prado"]),
         new("toyota", "تويوتا", "Toyota", "rav4", "راف فور", "RAV4", BodyType.Suv,
