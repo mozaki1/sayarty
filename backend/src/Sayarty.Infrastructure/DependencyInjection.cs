@@ -34,6 +34,17 @@ public static class DependencyInjection
         services.AddSingleton<IIraqiVoiceSynthesizer>(sp =>
         {
             var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var geminiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
+                ?? configuration["VoiceAi:GeminiApiKey"];
+
+            // Prefer Gemini Baghdadi Iraqi TTS when GEMINI_API_KEY is present (natural colloquial street accent!)
+            if (!string.IsNullOrWhiteSpace(geminiKey))
+            {
+                var ttsModel = configuration["VoiceAi:TtsModel"] ?? "gemini-3.8-flash-tts";
+                var ttsVoice = configuration["VoiceAi:GeminiVoiceName"] ?? "Charon";
+                return new GeminiIraqiTtsProvider(httpClient, geminiKey, ttsModel, ttsVoice);
+            }
+
             var speechKey = Environment.GetEnvironmentVariable("AZURE_SPEECH_KEY")
                 ?? configuration["VoiceAi:AzureSpeechKey"];
             var speechRegion = Environment.GetEnvironmentVariable("AZURE_SPEECH_REGION")

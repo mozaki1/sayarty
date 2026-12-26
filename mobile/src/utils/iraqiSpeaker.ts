@@ -21,15 +21,10 @@ function ensureWebAudio(): WebAudioLike | null {
   return sharedWebAudio;
 }
 
-/**
- * Call synchronously inside a user tap (e.g. Mic press / Example tap) so Chrome unlocks
- * HTML5 Audio playback even after an async fetch + speech recognition completes.
- */
 export function unlockWebAudio() {
   const audio = ensureWebAudio();
   if (!audio) return;
   try {
-    // Tiny silent WAV pulse unlocks autoplay policy on Chrome/Safari cleanly
     audio.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
     void audio.play().catch(() => {});
   } catch {
@@ -38,66 +33,56 @@ export function unlockWebAudio() {
 }
 
 export function stopIraqiSpeech() {
-  try {
-    Speech.stop();
-  } catch {
-    // ignore
-  }
+  try { Speech.stop(); } catch { /* ignore */ }
   try {
     if (sharedWebAudio) {
       sharedWebAudio.pause();
       sharedWebAudio.currentTime = 0;
     }
-  } catch {
-    // ignore
-  }
+  } catch { /* ignore */ }
 }
 
-export type SpeakOutcome = 'azure-iraqi' | 'autoplay-blocked' | 'device-tts';
+export type SpeakOutcome = 'server-iraqi' | 'autoplay-blocked' | 'device-tts';
 
 /**
- * Plays Sayarty's authentic Iraqi voice reply:
- * - When serverMp3Base64 is present (Azure ar-IQ-BasselNeural), ALWAYS plays the MP3
- *   and NEVER silently falls back to Chrome's formal Arabic voice!
+ * Plays Sayarty's server-synthesized Baghdadi Iraqi voice (audio/wav from Gemini or audio/mpeg from Azure).
  */
 export async function speakIraqiReply(
   iraqiText: string,
-  serverMp3Base64?: string | null
+  serverAudioBase64?: string | null,
+  serverAudioMimeType?: string | null
 ): Promise<SpeakOutcome> {
   if (!iraqiText?.trim()) return 'device-tts';
   stopIraqiSpeech();
 
-  if (serverMp3Base64) {
+  if (serverAudioBase64) {
+    const mime = serverAudioMimeType || 'audio/wav';
     if (Platform.OS === 'web') {
       const audio = ensureWebAudio();
       if (audio) {
         try {
-          audio.src = `data:audio/mpeg;base64,${serverMp3Base64}`;
+          audio.src = `data:${mime};base64,${serverAudioBase64}`;
           await audio.play();
-          return 'azure-iraqi';
+          return 'server-iraqi';
         } catch {
-          // Do NOT fall back to robotic formal browser TTS — let user tap 🔊 Replay!
           return 'autoplay-blocked';
         }
       }
     } else {
       try {
-        const file = new File(Paths.cache, `sayarty-reply-${Date.now()}.mp3`);
-        const bytes = Uint8Array.from(atob(serverMp3Base64), (c) => c.charCodeAt(0));
+        const ext = mime.includes('mpeg') ? 'mp3' : 'wav';
+        const file = new File(Paths.cache, `sayarty-reply-${Date.now()}.${ext}`);
+        const bytes = Uint8Array.from(atob(serverAudioBase64), (c) => c.charCodeAt(0));
         await file.write(bytes);
         const player = createAudioPlayer(file.uri);
         player.play();
-        return 'azure-iraqi';
+        return 'server-iraqi';
       } catch {
         // fall through on native only
       }
     }
   }
 
-  Speech.speak(iraqiText, {
-    language: 'ar-IQ',
-    rate: 0.96,
-    pitch: 1.0,
-  });
+  Speech.speak(iraqiText, { language: 'ar-IQ', rate: 0.96, pitch: 1.0 });
   return 'device-tts';
 }

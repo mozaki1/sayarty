@@ -206,7 +206,7 @@ public class SayartyCleanArchitectureTests
     private sealed class StubVoiceSynthesizer : IIraqiVoiceSynthesizer
     {
         public bool IsConfigured => false;
-        public Task<string?> SynthesizeIraqiMp3Base64Async(string iraqiText, CancellationToken ct = default)
-            => Task.FromResult<string?>(null);
+        public Task<SynthesizedAudio?> SynthesizeIraqiAudioAsync(string iraqiText, CancellationToken ct = default)
+            => Task.FromResult<SynthesizedAudio?>(null);
     }
 }

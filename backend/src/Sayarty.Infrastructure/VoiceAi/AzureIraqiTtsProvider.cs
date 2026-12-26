@@ -19,7 +19,7 @@ public sealed partial class AzureIraqiTtsProvider(
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(speechKey) && !string.IsNullOrWhiteSpace(speechRegion);
 
-    public async Task<string?> SynthesizeIraqiMp3Base64Async(string iraqiText, CancellationToken ct = default)
+    public async Task<SynthesizedAudio?> SynthesizeIraqiAudioAsync(string iraqiText, CancellationToken ct = default)
     {
         if (!IsConfigured || string.IsNullOrWhiteSpace(iraqiText))
             return null;
@@ -44,7 +44,9 @@ public sealed partial class AzureIraqiTtsProvider(
         if (!res.IsSuccessStatusCode) return null;
 
         byte[] audioBytes = await res.Content.ReadAsByteArrayAsync(ct);
-        return audioBytes.Length > 0 ? Convert.ToBase64String(audioBytes) : null;
+        return audioBytes.Length > 0
+            ? new SynthesizedAudio(Convert.ToBase64String(audioBytes), "audio/mpeg", "Azure Iraqi (Bassel)")
+            : null;
     }
 
     /// <summary>

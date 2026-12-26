@@ -56,12 +56,12 @@ public sealed class VoiceSearchUseCase(
         var (chipsAr, chipsEn) = replyComposer.BuildUnderstoodChips(query);
         var (replyAr, replyEn) = replyComposer.ComposeSpokenReply(outcome, query);
 
-        // Optional server-side Azure Iraqi Neural TTS (ar-IQ-BasselNeural); falls back cleanly to device TTS if unconfigured
-        string? audioBase64 = null;
+        // Server-side Iraqi Dialect TTS (Gemini Baghdadi TTS or Azure fallback)
+        SynthesizedAudio? audio = null;
         if (voiceSynthesizer.IsConfigured)
         {
-            try { audioBase64 = await voiceSynthesizer.SynthesizeIraqiMp3Base64Async(replyAr, ct); }
-            catch { audioBase64 = null; }
+            try { audio = await voiceSynthesizer.SynthesizeIraqiAudioAsync(replyAr, ct); }
+            catch { audio = null; }
         }
 
         await flywheelLogger.RecordAsync(new FlywheelLogEntry(
@@ -80,7 +80,9 @@ public sealed class VoiceSearchUseCase(
             TranscriptAr: transcript,
             SpokenReplyAr: replyAr,
             SpokenReplyEn: replyEn,
-            SpokenAudioBase64: audioBase64,
+            SpokenAudioBase64: audio?.Base64Data,
+            SpokenAudioMimeType: audio?.MimeType,
+            SpokenAudioEngine: audio?.EngineLabel,
             UnderstoodChipsAr: chipsAr,
             UnderstoodChipsEn: chipsEn,
             ExactMatch: outcome.ExactMatch,

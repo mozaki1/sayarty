@@ -76,14 +76,16 @@ public interface IMultimodalVoiceProvider
     Task<string> TranscribeIraqiAudioAsync(string audioBase64, string mimeType, CancellationToken ct = default);
 }
 
+public sealed record SynthesizedAudio(string Base64Data, string MimeType, string EngineLabel);
+
 /// <summary>
 /// Server-side Iraqi Neural TTS port (DIP).
-/// Plug in Azure Neural Iraqi voices (ar-IQ-BasselNeural / ar-IQ-RanaNeural) or ElevenLabs on the server.
+/// Supports Gemini Native Iraqi Dialect TTS (preferred) or Azure Iraqi Neural TTS fallback.
 /// </summary>
 public interface IIraqiVoiceSynthesizer
 {
     bool IsConfigured { get; }
-    Task<string?> SynthesizeIraqiMp3Base64Async(string iraqiText, CancellationToken ct = default);
+    Task<SynthesizedAudio?> SynthesizeIraqiAudioAsync(string iraqiText, CancellationToken ct = default);
 }
 
 public interface ICarCatalogRepository

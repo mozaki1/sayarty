@@ -80,10 +80,13 @@ export function ResultsScreen({
         </View>
         {searchResult && voiceEngineBadge && (
           <Text style={styles.voiceSourceLabel}>
-            {voiceEngineBadge === 'azure-iraqi'
-              ? t('🔊 صوت باسل العراقي (Azure ar-IQ)', '🔊 Iraqi Neural Voice (Azure ar-IQ)')
+            {voiceEngineBadge === 'server-iraqi'
+              ? t(
+                  `🔊 صوت بغدادي ذكي (${searchResult.spokenAudioEngine ?? 'Gemini Iraqi'})`,
+                  `🔊 Iraqi AI Voice (${searchResult.spokenAudioEngine ?? 'Gemini Iraqi'})`
+                )
               : voiceEngineBadge === 'autoplay-blocked'
-                ? t('🔊 اضغط أيقونة السماعة لسماع الرد بصوت باسل العراقي', '🔊 Tap the speaker icon to hear the Iraqi voice reply')
+                ? t('🔊 اضغط أيقونة السماعة لسماع الرد بصوت عراقي', '🔊 Tap the speaker icon to hear the Iraqi voice reply')
                 : t('🔊 صوت المتصفح الافتراضي', '🔊 Browser Default TTS')}
           </Text>
         )}

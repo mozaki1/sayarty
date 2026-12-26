@@ -77,7 +77,7 @@ export default function App() {
       setSelectedCar(null);
       setActiveTab('results');
       if (voiceReplyEnabled) {
-        const outcome = await speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64);
+        const outcome = await speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64, res.spokenAudioMimeType);
         setVoiceEngineBadge(outcome);
       }
     } catch (err) {
@@ -102,7 +102,7 @@ export default function App() {
       });
       setSearchResult(res);
       if (voiceReplyEnabled) {
-        const outcome = await speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64);
+        const outcome = await speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64, res.spokenAudioMimeType);
         setVoiceEngineBadge(outcome);
       }
     } catch (err) {
@@ -197,7 +197,11 @@ export default function App() {
               voiceEngineBadge={voiceEngineBadge}
               onReplayReply={async () => {
                 if (searchResult) {
-                  const outcome = await speakIraqiReply(searchResult.spokenReplyAr, searchResult.spokenAudioBase64);
+                  const outcome = await speakIraqiReply(
+                    searchResult.spokenReplyAr,
+                    searchResult.spokenAudioBase64,
+                    searchResult.spokenAudioMimeType
+                  );
                   setVoiceEngineBadge(outcome);
                 }
               }}
