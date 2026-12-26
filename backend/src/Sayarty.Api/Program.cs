@@ -27,12 +27,13 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.MapGet("/health", (IMultimodalVoiceProvider voiceProvider) => Results.Ok(new
+app.MapGet("/health", (IMultimodalVoiceProvider voiceProvider, IIraqiVoiceSynthesizer tts) => Results.Ok(new
 {
     service = "Sayarty Closed AI Engine (سيارتي)",
     architecture = "Clean Architecture + SOLID (.NET 11)",
     status = "healthy",
     voiceAudioAiConfigured = voiceProvider.IsConfigured,
+    iraqiNeuralTtsConfigured = tts.IsConfigured,
     timestampUtc = DateTimeOffset.UtcNow
 }));
 

@@ -15,7 +15,9 @@
     <File Path="../mobile/package.json" />
     <File Path="../mobile/.env.example" />
     <File Path="../mobile/src/api/sayartyApi.ts" />
+    <File Path="../mobile/src/hooks/useBrowserIraqiSpeech.ts" />
     <File Path="../mobile/src/hooks/useVoiceRecorder.ts" />
+    <File Path="../mobile/src/utils/iraqiSpeaker.ts" />
     <File Path="../mobile/src/screens/VoiceHomeScreen.tsx" />
     <File Path="../mobile/src/screens/ResultsScreen.tsx" />
     <File Path="../mobile/src/screens/CarDetailScreen.tsx" />

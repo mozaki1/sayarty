@@ -21,7 +21,7 @@ public static class DependencyInjection
         services.AddSingleton<IVoiceSessionStore, InMemoryVoiceSessionStore>();
         services.AddSingleton<IFlywheelLogger, InMemoryFlywheelLogger>();
 
-        // Server-side Audio AI adapter
+        // Server-side Audio AI adapters (STT + Iraqi Neural TTS)
         services.AddSingleton<IMultimodalVoiceProvider>(sp =>
         {
             var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
@@ -29,6 +29,18 @@ public static class DependencyInjection
                 ?? configuration["VoiceAi:GeminiApiKey"];
             var model = configuration["VoiceAi:Model"] ?? "gemini-2.5-flash";
             return new GeminiVoiceProvider(httpClient, apiKey, model);
+        });
+
+        services.AddSingleton<IIraqiVoiceSynthesizer>(sp =>
+        {
+            var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var speechKey = Environment.GetEnvironmentVariable("AZURE_SPEECH_KEY")
+                ?? configuration["VoiceAi:AzureSpeechKey"];
+            var speechRegion = Environment.GetEnvironmentVariable("AZURE_SPEECH_REGION")
+                ?? configuration["VoiceAi:AzureSpeechRegion"]
+                ?? "uaenorth";
+            var voiceName = configuration["VoiceAi:IraqiVoiceName"] ?? "ar-IQ-BasselNeural";
+            return new AzureIraqiTtsProvider(httpClient, speechKey, speechRegion, voiceName);
         });
 
         return services;

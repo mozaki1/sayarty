@@ -18,6 +18,7 @@ import { SellByVoiceScreen } from './src/screens/SellByVoiceScreen';
 import { VoiceHomeScreen } from './src/screens/VoiceHomeScreen';
 import { colors } from './src/theme/colors';
 import { AppLang, RankedCarDto, VoiceSearchResponse } from './src/types/sayarty';
+import { speakIraqiReply, stopIraqiSpeech } from './src/utils/iraqiSpeaker';
 
 // Enable Arabic RTL support natively for Iraqi users
 I18nManager.allowRTL(true);
@@ -33,6 +34,7 @@ export default function App() {
   const [searchResult, setSearchResult] = useState<VoiceSearchResponse | null>(null);
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
   const [serverVoiceAiReady, setServerVoiceAiReady] = useState(false);
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
 
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
 
@@ -72,6 +74,9 @@ export default function App() {
       setServerOnline(true);
       setSelectedCar(null);
       setActiveTab('results');
+      if (voiceReplyEnabled) {
+        void speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       Alert.alert(
@@ -92,6 +97,9 @@ export default function App() {
         lang,
       });
       setSearchResult(res);
+      if (voiceReplyEnabled) {
+        void speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64);
+      }
     } catch (err) {
       Alert.alert(t('خطأ', 'Error'), err instanceof Error ? err.message : String(err));
     } finally {
@@ -131,9 +139,25 @@ export default function App() {
             </View>
           </View>
 
-          <Pressable onPress={() => setLang(lang === 'ar' ? 'en' : 'ar')} style={styles.langBtn}>
-            <Text style={styles.langText}>{lang === 'ar' ? 'EN' : 'عربي'}</Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => {
+                const next = !voiceReplyEnabled;
+                setVoiceReplyEnabled(next);
+                if (!next) stopIraqiSpeech();
+              }}
+              style={styles.langBtn}
+            >
+              <Ionicons
+                name={voiceReplyEnabled ? 'volume-high' : 'volume-mute'}
+                size={16}
+                color={voiceReplyEnabled ? colors.primary : colors.textMuted}
+              />
+            </Pressable>
+            <Pressable onPress={() => setLang(lang === 'ar' ? 'en' : 'ar')} style={styles.langBtn}>
+              <Text style={styles.langText}>{lang === 'ar' ? 'EN' : 'عربي'}</Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Main Active Screen */}
@@ -165,6 +189,11 @@ export default function App() {
                 void loadInitialListings();
               }}
               onBackToMic={() => setActiveTab('voice')}
+              onReplayReply={() => {
+                if (searchResult) {
+                  void speakIraqiReply(searchResult.spokenReplyAr, searchResult.spokenAudioBase64);
+                }
+              }}
             />
           ) : (
             <SellByVoiceScreen
@@ -296,6 +325,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textMuted,
     marginTop: 1,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   langBtn: {
     backgroundColor: colors.surfaceAlt,

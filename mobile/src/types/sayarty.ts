@@ -64,6 +64,7 @@ export interface VoiceSearchResponse {
   transcriptAr: string;
   spokenReplyAr: string;
   spokenReplyEn: string;
+  spokenAudioBase64?: string | null;
   understoodChipsAr: string[];
   understoodChipsEn: string[];
   exactMatch: boolean;

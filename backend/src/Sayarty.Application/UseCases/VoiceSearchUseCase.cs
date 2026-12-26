@@ -10,6 +10,7 @@ namespace Sayarty.Application.UseCases;
 /// </summary>
 public sealed class VoiceSearchUseCase(
     IMultimodalVoiceProvider voiceProvider,
+    IIraqiVoiceSynthesizer voiceSynthesizer,
     IIraqiDialectParser parser,
     ICarCatalogRepository catalogRepository,
     IVoiceSessionStore sessionStore,
@@ -55,6 +56,14 @@ public sealed class VoiceSearchUseCase(
         var (chipsAr, chipsEn) = replyComposer.BuildUnderstoodChips(query);
         var (replyAr, replyEn) = replyComposer.ComposeSpokenReply(outcome, query);
 
+        // Optional server-side Azure Iraqi Neural TTS (ar-IQ-BasselNeural); falls back cleanly to device TTS if unconfigured
+        string? audioBase64 = null;
+        if (voiceSynthesizer.IsConfigured)
+        {
+            try { audioBase64 = await voiceSynthesizer.SynthesizeIraqiMp3Base64Async(replyAr, ct); }
+            catch { audioBase64 = null; }
+        }
+
         await flywheelLogger.RecordAsync(new FlywheelLogEntry(
             Id: $"FLW-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
             TimestampUtc: DateTimeOffset.UtcNow,
@@ -71,6 +80,7 @@ public sealed class VoiceSearchUseCase(
             TranscriptAr: transcript,
             SpokenReplyAr: replyAr,
             SpokenReplyEn: replyEn,
+            SpokenAudioBase64: audioBase64,
             UnderstoodChipsAr: chipsAr,
             UnderstoodChipsEn: chipsEn,
             ExactMatch: outcome.ExactMatch,

@@ -51,6 +51,7 @@ public sealed record VoiceSearchResponse(
     string TranscriptAr,
     string SpokenReplyAr,
     string SpokenReplyEn,
+    string? SpokenAudioBase64,
     List<string> UnderstoodChipsAr,
     List<string> UnderstoodChipsEn,
     bool ExactMatch,

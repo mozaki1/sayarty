@@ -36,9 +36,10 @@ public class SayartyCleanArchitectureTests
         var sessions = new InMemoryVoiceSessionStore();
         var flywheel = new InMemoryFlywheelLogger();
         var provider = voiceProvider ?? new StubVoiceProvider("أكو توسان 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين ونص؟");
+        var tts = new StubVoiceSynthesizer();
 
         return (
-            new VoiceSearchUseCase(provider, parser, repo, sessions, ranker, composer, flywheel),
+            new VoiceSearchUseCase(provider, tts, parser, repo, sessions, ranker, composer, flywheel),
             new VoiceListingUseCase(provider, extractor, _ontology, _cleanliness, _fairPrice, ranker, repo, flywheel),
             new CarCatalogQueryUseCase(repo, ranker, flywheel),
             new FlywheelQueryUseCase(flywheel)
@@ -123,7 +124,7 @@ public class SayartyCleanArchitectureTests
 
         Assert.True(first.ExactMatch);
         Assert.Equal(2, first.Cars.Count);
-        Assert.Contains("أي أكو!", first.SpokenReplyAr);
+        Assert.Contains("أي أكو", first.SpokenReplyAr);
 
         var followUp = await search.RefineAsync(new VoiceSearchRequest(
             TranscriptText: "أكو بيها مجال؟",
@@ -200,5 +201,12 @@ public class SayartyCleanArchitectureTests
         public bool IsConfigured => true;
         public Task<string> TranscribeIraqiAudioAsync(string audioBase64, string mimeType, CancellationToken ct = default)
             => Task.FromResult(fakeTranscript);
+    }
+
+    private sealed class StubVoiceSynthesizer : IIraqiVoiceSynthesizer
+    {
+        public bool IsConfigured => false;
+        public Task<string?> SynthesizeIraqiMp3Base64Async(string iraqiText, CancellationToken ct = default)
+            => Task.FromResult<string?>(null);
     }
 }

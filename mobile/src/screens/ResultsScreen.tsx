@@ -21,6 +21,7 @@ interface Props {
   onRefine: (followUpAr: string) => Promise<void>;
   onResetAll: () => void;
   onBackToMic: () => void;
+  onReplayReply: () => void;
 }
 
 export function ResultsScreen({
@@ -32,6 +33,7 @@ export function ResultsScreen({
   onRefine,
   onResetAll,
   onBackToMic,
+  onReplayReply,
 }: Props) {
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
   const cars = searchResult ? searchResult.cars : allCars;
@@ -60,9 +62,14 @@ export function ResultsScreen({
               : t(`أكو ${cars.length} سيارة مفحوصة ومقيّمة حالياً.`, `Showing ${cars.length} ranked Iraqi cars.`)}
           </Text>
           {searchResult && (
-            <Pressable onPress={onResetAll}>
-              <Text style={styles.resetLink}>{t('الكل', 'All')}</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Pressable onPress={onReplayReply} style={styles.speakerBtn}>
+                <Ionicons name="volume-high-outline" size={16} color={colors.primary} />
+              </Pressable>
+              <Pressable onPress={onResetAll}>
+                <Text style={styles.resetLink}>{t('الكل', 'All')}</Text>
+              </Pressable>
+            </View>
           )}
         </View>
 
@@ -212,6 +219,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: colors.primary,
+  },
+  speakerBtn: {
+    backgroundColor: colors.primaryLight,
+    padding: 6,
+    borderRadius: 999,
   },
   chipWrap: {
     flexDirection: 'row',

@@ -61,28 +61,32 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
 
     public (string ReplyAr, string ReplyEn) ComposeSpokenReply(RankerOutcome outcome, ParsedIraqiQuery q)
     {
+        var top = outcome.Cars.FirstOrDefault();
+
         if (!outcome.ExactMatch)
         {
+            string baseAr = outcome.RelaxedReasonAr ?? "بهالشروط بالضبط ماكو هسه، بس أكو بدائل قريبة ونظيفة.";
+            string extraAr = top is not null && !baseAr.Contains("ما التقطت")
+                ? $" أولها {top.MakeAr} {top.ModelAr} موديل {top.Year} بسعر {top.PriceIraqiAr}، شوفها إذا تعجبك."
+                : string.Empty;
+
             return (
-                outcome.RelaxedReasonAr ?? "بهالشروط بالضبط ماكو هسه، بس أكو بدائل قريبة ونظيفة.",
+                baseAr + extraAr,
                 outcome.RelaxedReasonEn ?? "No exact match right now, but here are close clean options.");
         }
 
         int count = outcome.Cars.Count;
-        var top = outcome.Cars.FirstOrDefault();
         if (top is null)
             return ("ماكو سيارات مطابقة حالياً، جرّب تغيّر السعر أو الموديل.", "No matching cars found right now.");
 
-        string countWordAr = count switch
+        string replyAr = count switch
         {
-            1 => "سيارة وحدة نظيفة",
-            2 => "سيارتين نظيفة",
-            <= 10 => $"{count} سيارات نظيفة",
-            _ => $"{count} سيارة نظيفة"
+            1 => $"أي أكو وتدلل! لكيتلك {top.MakeAr} {top.ModelAr} موديل {top.Year}، {top.SpecAr}، {top.PaintAr}، بسعر {top.PriceIraqiAr}، وتقييمها {top.DealBadgeAr}.",
+            2 => $"أي أكو وتدلل! لكيتلك سيارتين نظيفة، أولها {top.MakeAr} {top.ModelAr} {top.Year} بسعر {top.PriceIraqiAr}. تحب أرتبهن إلك حسب الأرخص؟",
+            _ => $"أي أكو! لكيتلك {count} سيارات نظيفة، أنظفها {top.MakeAr} {top.ModelAr} {top.Year} بسعر {top.PriceIraqiAr}. إذا تحب نضيّق البحث كولّي أرخص شوية أو حدد اللون!"
         };
 
-        return (
-            $"أي أكو! لكيتلك {countWordAr}، أولها {top.MakeAr} {top.ModelAr} {top.Year} بسعر {top.PriceIraqiAr} ({top.DealBadgeAr}).",
-            $"Yes, Akow! Found {count} clean match{(count == 1 ? "" : "es")}, led by a {top.Year} {top.MakeEn} {top.ModelEn} at ${top.PriceUsd:N0} ({top.DealBadgeEn}).");
+        string replyEn = $"Yes, Akow! Found {count} clean match{(count == 1 ? "" : "es")}, led by a {top.Year} {top.MakeEn} {top.ModelEn} at ${top.PriceUsd:N0} ({top.DealBadgeEn}).";
+        return (replyAr, replyEn);
     }
 }
