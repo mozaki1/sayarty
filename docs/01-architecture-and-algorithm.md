@@ -1,8 +1,9 @@
-# Sayarty (`سيارتي`) — Step 1: Closed Architecture & Proprietary Iraqi Algorithm Blueprint
+# Sayarty (`سيارتي`) — Closed Clean Architecture & Proprietary Iraqi Algorithm Blueprint
 
 **Official Brand:** `سيارتي` (**Sayarty**) — *"احچي بالعراقي، تلكة سيارتك!"*  
-**Version:** 1.0 (MVP Blueprint) · **Date:** 26 December 2026  
-**Core Strategy:** Thin React Native Mobile Client + **100% Closed Server-Side Iraqi Voice Intelligence & Ranking Engine** (built on **ASP.NET Core / .NET**, ready for future ML sidecar and shared reuse with the Iraq Zero-Paper Government Platform).
+**Version:** 1.1 (Clean Architecture + SOLID) · **Date:** 26 December 2026  
+**Repository:** `https://github.com/mozaki1/sayarty` (`Sayarty.slnx` for Visual Studio 2026)  
+**Core Strategy:** Thin React Native Mobile Client + **100% Closed Server-Side Clean Architecture (`.NET 11`) Iraqi Voice Intelligence & Ranking Engine** (ready for future ML sidecar and shared reuse with the Iraq Zero-Paper Government Platform).
 
 ---
 
@@ -51,17 +52,44 @@ flowchart LR
     GW --> BLOB
 ```
 
-### Why C# / ASP.NET Core for the Closed MVP Server?
-- **Already installed & native strength:** `.NET` SDK is already installed locally, and the team already knows C#, ASP.NET, EF Core, and clean API design.
-- **Fast, strongly typed, and closed:** Compiled server binaries keep the Iraqi Ontology, Cleanliness Scorer, and Ranking weights completely server-side and fast (< 150ms database + ranking execution).
-- **Clean ML upgrade path:** V1 runs our closed deterministic + statistical Iraqi pricing/scoring engine directly in C#; V2 plugs in **ML.NET** or a private **Python ML sidecar** (LightGBM/XGBoost + fine-tuned Iraqi NLU) without changing a single mobile API!
-- **Direct synergy with Government Platform:** The `Sayarty.VoiceCore` library (Iraqi speech → structured JSON + dialect normalizer) swaps only its Domain Pack (`Cars` ↔ `IraqGov`) to power voice-assisted Zero-Paper government transactions later (in a 100% isolated government deployment).
+### 1.1 Why C# / ASP.NET Core (`.NET 11`) for the Closed Server?
+- **Native team strength:** Built on `.NET 11` + `Sayarty.slnx` for Visual Studio 2026, leveraging full C# typing, fast debugging, and Test Explorer.
+- **Fast, strongly typed, and closed:** Compiled server binaries keep the Iraqi Ontology, Cleanliness Scorer, and Ranking weights completely server-side and fast.
+- **Clean ML upgrade path:** V1 runs our closed deterministic + statistical Iraqi pricing/scoring engine behind `IFairPriceEngine`; V2 plugs in **ML.NET** or a private **Python ML sidecar** without changing a single mobile API or use case!
+- **Direct synergy with Government Platform:** Swapping only `IIraqiOntologyProvider` (`Cars` ↔ `IraqGov`) lets the same Iraqi voice pipeline power voice-assisted Zero-Paper government transactions in a 100% isolated government deployment.
+
+### 1.2 Clean Architecture & SOLID Layer Design (`backend/Sayarty.slnx`)
+All dependencies strictly point **inward** toward `Sayarty.Domain` (zero circular dependencies; zero infrastructure leakage into business rules):
+
+```mermaid
+flowchart TB
+    API["Sayarty.Api<br/>Thin Composition Root + Minimal API Endpoints<br/>(VoiceEndpoints · ListingEndpoints · FlywheelEndpoints)"]
+    INF["Sayarty.Infrastructure<br/>Swappable Adapters: DefaultIraqiOntology · InMemory/Postgres Repo ·<br/>InMemory/Redis Sessions · FlywheelLogger · GeminiVoiceProvider"]
+    APP["Sayarty.Application<br/>Segregated Interfaces (ISP) · IraqiDialectParser · SayartyRanker ·<br/>OCP Relaxation Strategies · IraqiReplyComposer · Focused Use Cases"]
+    DOM["Sayarty.Domain (0 Dependencies)<br/>Entities (CarListing, ShowroomInfo, FlywheelLogEntry) ·<br/>Value Objects (IraqiPriceFormatter, ParsedIraqiQuery) ·<br/>Domain Services (ICleanlinessScorer, IFairPriceEngine)"]
+
+    API --> APP
+    API --> INF
+    INF --> APP
+    INF --> DOM
+    APP --> DOM
+```
+
+| SOLID Principle | How It Is Implemented in `Sayarty` |
+| :--- | :--- |
+| **S — Single Responsibility** | Every class has one job: `VoiceSearchUseCase`, `VoiceListingUseCase`, `CarCatalogQueryUseCase`, `FlywheelQueryUseCase`, `IraqiReplyComposer`, `IraqiDialectParser`, `CleanlinessScorer`, `FairPriceEngine`, `SayartyRanker`, `VoiceListingExtractor`. |
+| **O — Open / Closed** | Add new *"ماكو ... بس أكو"* relaxation steps by registering a new `IRelaxationStrategy`; tune ranking via `RankingWeightsOptions`; swap Car/Gov vocabulary via `IIraqiOntologyProvider` — **zero edits to existing ranker/parser code**. |
+| **L — Liskov Substitution** | Clean composition and immutable records; any `IMultimodalVoiceProvider`, `IRelaxationStrategy`, or repository implementation cleanly honors its contract. |
+| **I — Interface Segregation** | Endpoints inject narrow ports only: `VoiceEndpoints` → `IVoiceSearchUseCase` & `IVoiceListingUseCase`; `ListingEndpoints` → `ICarCatalogQueryUseCase`; `FlywheelEndpoints` → `IFlywheelQueryUseCase`. |
+| **D — Dependency Inversion** | High-level use cases depend 100% on abstractions (`ICarCatalogRepository`, `IVoiceSessionStore`, `IFlywheelLogger`, `IMultimodalVoiceProvider`, `IFairPriceEngine`). Swapping In-Memory → PostgreSQL/`pgvector` + Redis requires **only 1 line in `Infrastructure/DependencyInjection.cs`**. |
+
+> **Full-Stack Visibility in Visual Studio 2026:** `backend/Sayarty.slnx` also includes `/mobile/` (React Native Expo screens, hooks, API client, `eas.json`) and `/docs/` as solution folders so the entire product is browsable in one Solution Explorer without affecting `dotnet build`.
 
 ---
 
 ## 2. The 5 Closed Algorithmic Layers (Our Defensible Moat)
 
-### Layer 1: Closed Iraqi Automotive Ontology (`Sayarty.Ontology`)
+### Layer 1: Closed Iraqi Automotive Ontology (`IIraqiOntologyProvider` + `IraqiDialectParser`)
 Generic AI models hallucinate Iraqi currency math, street nicknames, and import condition nuances. Our closed server enforces a deterministic **Iraqi Normalization Pipeline** *after* multimodal speech understanding:
 
 | Category | Raw Iraqi Dialect / Slang | Canonical Structured Value |
@@ -156,16 +184,23 @@ Logged privately on our server from **Day 1** (never shared externally):
 
 | Endpoint | Method | Purpose |
 | :--- | :--- | :--- |
-| `/api/v1/voice/search` | `POST` | Accepts audio file (or text fallback during testing) + optional `sessionId`. Runs Layers 1–4 server-side. Returns `{ sessionId, transcriptAr, spokenReplyAr, understoodChips, exactMatch, relaxedNote, cars[] }`. |
+| `/health` | `GET` | Health probe reporting architecture, service status, and whether server-side `GEMINI_API_KEY` is configured. |
+| `/api/v1/voice/search` | `POST` | Accepts audio file (`audioBase64`) or `transcriptText` + optional `sessionId`. Runs Layers 1–4 server-side via `IVoiceSearchUseCase`. |
 | `/api/v1/voice/refine` | `POST` | Multi-turn follow-up on an existing `sessionId` (e.g., *"ماكو أرخص شوية؟"*, *"أكو بيها مجال؟"*). |
-| `/api/v1/voice/listing-draft` | `POST` | Accepts dealer's 15-sec Iraqi audio → returns auto-filled structured listing draft + instant `CleanlinessScore` & `FairPrice` estimate. |
-| `/api/v1/listings` | `GET / POST` | Browse/filter listings or publish a confirmed Voice-to-List draft. |
+| `/api/v1/voice/listing-draft` | `POST` | Accepts dealer's 15-sec Iraqi audio → returns auto-filled structured listing draft + instant `CleanlinessScore` & `FairPrice` estimate (`IVoiceListingUseCase`). |
+| `/api/v1/listings` | `GET / POST` | Browse ranked listings (`ICarCatalogQueryUseCase`) or publish a confirmed Voice-to-List draft (`IVoiceListingUseCase`). |
 | `/api/v1/listings/{id}` | `GET` | Full car detail, specs, cleanliness breakdown, showroom trust badge. |
-| `/api/v1/listings/{id}/contact-event` | `POST` | Logs tracked Call / In-App Chat open (proves ROI to showrooms + feeds ranking flywheel). |
+| `/api/v1/listings/{id}/contact-event` | `POST` | Logs tracked Call / In-App Chat / Share events (proves ROI to showrooms + feeds ranking flywheel). |
+| `/api/v1/flywheel/logs` | `GET` | Private Data Flywheel feed (`IFlywheelQueryUseCase`) used to review real Iraqi voice test phrases from Abu Zainab & beta testers. |
 
 ---
 
-## 5. Next Steps (Week 1–4 Execution)
-1. **Scaffold `.NET` Closed Backend (`sayarty/backend/`)** — Implement Layers 1–4 (`Sayarty.Ontology` Iraqi Slang Parser, `CleanlinessScorer`, `FairPriceEngine`, `SayartyRanker`, `MakuBasAkowRelaxer`), ~50–100 realistic Iraqi seed listings, and Swagger + unit tests proving all Iraqi slang (`أكو / ماكو / شدة / ورقة / دفتر / مونيكا / دعامية لدعامية / بيها مجال / مراوس`) parses with 100% precision!
-2. **Install Node.js LTS & Scaffold React Native (Expo) App (`sayarty/mobile/`)** — Build the exact 4 clean screens from our approved UI sample connected live to the `.NET` API!
-3. **Wire Live Multimodal Iraqi Audio AI** — Connect real microphone recording in Iraqi dialect → live search & 15-second Voice-to-List on your real phone via Expo Go!
+## 5. Delivery Status & Next Steps
+- **Done (Verified & Pushed to GitHub):**
+  1. **Clean Architecture + SOLID `.NET 11` Backend (`sayarty/backend/`)** — `Domain`, `Application`, `Infrastructure`, `Api`, and `UnitTests` (0 warnings, **10/10 xUnit tests passing**), plus Azure `Dockerfile` and `deploy-azure.ps1` (`uaenorth`).
+  2. **Thin React Native (Expo SDK 58 + TypeScript) Mobile App (`sayarty/mobile/`)** — 4 Arabic RTL screens, real microphone recording (`expo-audio`), phone photo picker (`expo-image-picker`), `eas.json` configured for Android `.apk` & iOS TestFlight (0 TypeScript errors).
+- **Next Milestones (Field Test With Abu Zainab in Iraq → Beta → Launch):**
+  1. **Local Phone Test:** Run `Sayarty.Api` (`lan-phone-test` profile) + `npx expo start` and test live on your phone via Expo Go.
+  2. **Deploy Closed Backend to Azure (`uaenorth`):** Run `backend/deploy-azure.ps1` with server-side `GEMINI_API_KEY` so Abu Zainab has 24/7 low-latency HTTPS access from Iraq.
+  3. **Ship App to Abu Zainab:** Build standalone Android `.apk` via `eas build --platform android --profile preview` (or iOS TestFlight / Expo Go preview) and tune Iraqi dialect phrases from `/api/v1/flywheel/logs`.
+  4. **Production Persistence Swap (1-Line DI Change):** Swap `InMemoryCarCatalogRepository` → **PostgreSQL + `pgvector`**, `InMemoryVoiceSessionStore` → **Redis**, and add `+964` phone OTP auth + App Attest / Play Integrity before public App Store & Google Play launch.
