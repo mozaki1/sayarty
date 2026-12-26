@@ -1,4 +1,4 @@
-﻿<Solution>
+<Solution>
   <Folder Name="/src/">
     <Project Path="src/Sayarty.Domain/Sayarty.Domain.csproj" />
     <Project Path="src/Sayarty.Application/Sayarty.Application.csproj" />
