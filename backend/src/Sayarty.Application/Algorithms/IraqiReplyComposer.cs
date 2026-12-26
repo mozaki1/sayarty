@@ -65,28 +65,36 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
 
         if (!outcome.ExactMatch)
         {
-            string baseAr = outcome.RelaxedReasonAr ?? "بهالشروط بالضبط ماكو هسه، بس أكو بدائل قريبة ونظيفة.";
-            string extraAr = top is not null && !baseAr.Contains("ما التقطت")
-                ? $" أولها {top.MakeAr} {top.ModelAr} موديل {top.Year} بسعر {top.PriceIraqiAr}، شوفها إذا تعجبك."
-                : string.Empty;
+            string baseAr = outcome.RelaxedReasonAr ?? "هسه بهالشروط بالضبط ماكو، بس أكو بدائل كلش نظيفة وقريبة.";
+            if (top is not null && !baseAr.Contains("ما التقطت"))
+            {
+                string cleanModel = CleanModelForSpeech(top.ModelAr);
+                baseAr = $"هسه بهالسعر بالضبط ماكو، بس أكو سيارات كلش نظيفة وقريبة، أول وحدة {top.MakeAr} {cleanModel} موديل {top.Year} بسعر {top.PriceIraqiAr}، شوفها بلكي تعجبك.";
+            }
 
             return (
-                baseAr + extraAr,
+                baseAr,
                 outcome.RelaxedReasonEn ?? "No exact match right now, but here are close clean options.");
         }
 
         int count = outcome.Cars.Count;
         if (top is null)
-            return ("ماكو سيارات مطابقة حالياً، جرّب تغيّر السعر أو الموديل.", "No matching cars found right now.");
+            return ("هسه ماكو سيارات مطابقة، جرّب تغيّر السعر أو الموديل.", "No matching cars found right now.");
+
+        string spokenModel = CleanModelForSpeech(top.ModelAr);
+        string dealSpoken = top.DealBadgeKey == "loqta" ? "وهذي لقطة أقل من السوق" : "وسعرها كلش عادل";
 
         string replyAr = count switch
         {
-            1 => $"أي أكو وتدلل! لكيتلك {top.MakeAr} {top.ModelAr} موديل {top.Year}، {top.SpecAr}، {top.PaintAr}، بسعر {top.PriceIraqiAr}، وتقييمها {top.DealBadgeAr}.",
-            2 => $"أي أكو وتدلل! لكيتلك سيارتين نظيفة، أولها {top.MakeAr} {top.ModelAr} {top.Year} بسعر {top.PriceIraqiAr}. تحب أرتبهن إلك حسب الأرخص؟",
-            _ => $"أي أكو! لكيتلك {count} سيارات نظيفة، أنظفها {top.MakeAr} {top.ModelAr} {top.Year} بسعر {top.PriceIraqiAr}. إذا تحب نضيّق البحث كولّي أرخص شوية أو حدد اللون!"
+            1 => $"أي أكو وتدلل خوية! لكيتلك {top.MakeAr} {spokenModel} موديل {top.Year}، {top.SpecAr}، {top.PaintAr}، بسعر {top.PriceIraqiAr}، {dealSpoken}.",
+            2 => $"أي أكو وتدلل خوية! لكيتلك سيارتين كلش نظيفة، أول وحدة {top.MakeAr} {spokenModel} موديل {top.Year} بسعر {top.PriceIraqiAr}. تريد أرتبهن إلك من الأرخص؟",
+            _ => $"أي أكو وتدلل! لكيتلك {count} سيارات كلش نظيفة، أنظف وحدة {top.MakeAr} {spokenModel} موديل {top.Year} بسعر {top.PriceIraqiAr}. إذا تريد نضيّق البحث كولّي أرخص شوية أو حدد اللون."
         };
 
         string replyEn = $"Yes, Akow! Found {count} clean match{(count == 1 ? "" : "es")}, led by a {top.Year} {top.MakeEn} {top.ModelEn} at ${top.PriceUsd:N0} ({top.DealBadgeEn}).";
         return (replyAr, replyEn);
     }
+
+    private static string CleanModelForSpeech(string modelAr) =>
+        modelAr.Replace("(", " ").Replace(")", " ").Replace("/", " ").Replace("·", " ").Trim();
 }
