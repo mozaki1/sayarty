@@ -11,7 +11,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Sayarty.Core\Sayarty.Core.csproj" />
+    <ProjectReference Include="..\Sayarty.Application\Sayarty.Application.csproj" />
+    <ProjectReference Include="..\Sayarty.Infrastructure\Sayarty.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

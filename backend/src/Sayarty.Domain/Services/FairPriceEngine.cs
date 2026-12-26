@@ -1,15 +1,21 @@
-using Sayarty.Core.Models;
+using Sayarty.Domain.Entities;
+using Sayarty.Domain.Enums;
 
-namespace Sayarty.Core.Algorithms;
+namespace Sayarty.Domain.Services;
+
+public sealed record FairPriceValuation(int EstimatedFairPriceUsd, DealBadge Badge);
+
+public interface IFairPriceEngine
+{
+    FairPriceValuation Evaluate(CarListing car, int cleanlinessScore);
+}
 
 /// <summary>
-/// Closed Iraqi Fair-Price & "Loqta" Valuation Engine (تقييم السعر العادل).
-/// Accounts for Iraqi market reality: GCC vs US import spread, Baghdad vs Erbil plate premiums,
-/// model-year depreciation, and CleanlinessScore gating (wrecked cars are never labeled "لقطة").
+/// Pure Domain Service: Closed Iraqi Fair-Price & "Loqta" Valuation Engine (تقييم السعر العادل).
+/// Swappable via IFairPriceEngine for a V2 ML pricing model without modifying callers (OCP/DIP).
 /// </summary>
-public sealed class FairPriceEngine
+public sealed class FairPriceEngine : IFairPriceEngine
 {
-    // Base Iraqi market benchmark (2021 GCC clean reference in USD)
     private static readonly Dictionary<string, int> ModelBase2021GccUsd = new(StringComparer.OrdinalIgnoreCase)
     {
         ["land_cruiser"] = 67000,
@@ -38,15 +44,13 @@ public sealed class FairPriceEngine
         ["sentra"] = 15500
     };
 
-    public (int EstimatedFairPriceUsd, DealBadge Badge) Evaluate(CarListing car)
+    public FairPriceValuation Evaluate(CarListing car, int cleanlinessScore)
     {
         int basePrice = ModelBase2021GccUsd.GetValueOrDefault(car.ModelKey, 22000);
 
-        // 1. Model year adjustment (~7% per year from 2021 baseline)
         int yearDiff = car.Year - 2021;
         double yearMultiplier = Math.Pow(1.075, yearDiff);
 
-        // 2. Iraqi Import Spec spread (GCC & Official Dealer command a clear premium over US salvage imports)
         double importMultiplier = car.ImportSpec switch
         {
             ImportSpec.OfficialDealer => 1.05,
@@ -57,7 +61,6 @@ public sealed class FairPriceEngine
             _ => 0.90
         };
 
-        // 3. Plate / Registration adjustment (registered Baghdad/Erbil vs Manifest)
         double plateMultiplier = car.IsManifestOnly ? 0.88 : car.PlateCityKey switch
         {
             "baghdad" => 1.02,
@@ -65,11 +68,7 @@ public sealed class FairPriceEngine
             _ => 0.99
         };
 
-        // 4. Cleanliness adjustment (normalized around 92)
-        double cleanMultiplier = 1.0 + ((car.CleanlinessScore - 92) * 0.0055);
-        cleanMultiplier = Math.Clamp(cleanMultiplier, 0.62, 1.06);
-
-        // 5. Hybrid fuel-economy premium in Iraq
+        double cleanMultiplier = Math.Clamp(1.0 + ((cleanlinessScore - 92) * 0.0055), 0.62, 1.06);
         double hybridMultiplier = car.IsHybrid ? 1.06 : 1.0;
 
         int estimated = (int)Math.Round(
@@ -78,16 +77,16 @@ public sealed class FairPriceEngine
 
         double deltaPct = estimated > 0 ? (car.PriceUsd - estimated) / (double)estimated : 0;
 
-        // Guardrail: a wrecked/flooded car (Cleanliness < 80) can NEVER earn a "لقطة" badge!
+        // Guardrail: low-cleanliness salvaged/flooded vehicles NEVER receive a "لقطة" badge.
         DealBadge badge;
-        if (deltaPct <= -0.055 && car.CleanlinessScore >= 80)
+        if (deltaPct <= -0.055 && cleanlinessScore >= 80)
             badge = DealBadge.Loqta;
         else if (deltaPct <= 0.065)
             badge = DealBadge.FairPrice;
         else
             badge = DealBadge.AboveMarket;
 
-        return (estimated, badge);
+        return new FairPriceValuation(estimated, badge);
     }
 
     public static (string Key, string Ar, string En) FormatBadge(DealBadge badge) => badge switch

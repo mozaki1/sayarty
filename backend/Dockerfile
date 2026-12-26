@@ -1,7 +1,9 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
-COPY src/Sayarty.Core/Sayarty.Core.csproj src/Sayarty.Core/
+COPY src/Sayarty.Domain/Sayarty.Domain.csproj src/Sayarty.Domain/
+COPY src/Sayarty.Application/Sayarty.Application.csproj src/Sayarty.Application/
+COPY src/Sayarty.Infrastructure/Sayarty.Infrastructure.csproj src/Sayarty.Infrastructure/
 COPY src/Sayarty.Api/Sayarty.Api.csproj src/Sayarty.Api/
 RUN dotnet restore src/Sayarty.Api/Sayarty.Api.csproj
 

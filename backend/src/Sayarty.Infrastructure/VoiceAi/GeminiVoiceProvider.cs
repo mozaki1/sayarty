@@ -1,16 +1,12 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Sayarty.Application.Abstractions;
 
-namespace Sayarty.Core.Services;
-
-public interface IMultimodalVoiceProvider
-{
-    Task<string> TranscribeIraqiAudioAsync(string audioBase64, string mimeType, CancellationToken ct = default);
-}
+namespace Sayarty.Infrastructure.VoiceAi;
 
 /// <summary>
-/// Server-side Gemini Multimodal Audio transcription provider tuned for Iraqi Arabic automotive dialect.
-/// API key lives strictly in server environment / Azure Key Vault — NEVER inside the mobile app!
+/// Server-side Gemini Multimodal Audio adapter implementing IMultimodalVoiceProvider.
+/// API key stays strictly on the server (Env / Azure Key Vault) — NEVER inside the mobile app!
 /// </summary>
 public sealed class GeminiVoiceProvider(HttpClient httpClient, string? apiKey, string model = "gemini-2.5-flash")
     : IMultimodalVoiceProvider
@@ -20,16 +16,18 @@ public sealed class GeminiVoiceProvider(HttpClient httpClient, string? apiKey, s
         "انتبه لمصطلحات سوق السيارات العراقي: أكو، ماكو، شدة، شدتين، دفتر، ورقة، أوراق، وارد خليجي، وارد أمريكي، بدون صبغ، دعامية لدعامية، جاملغ، شاصي سليم، مو غركانة، بيها مجال، قفل، مراوس، مونيكا، أوباما، توسان، سبورتج، سانتافي، رقم بغداد، رقم أربيل، رقم شمالي. " +
         "أرجع النص المفرّغ فقط بدون أي شرح إضافي.";
 
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(apiKey);
+
     public async Task<string> TranscribeIraqiAudioAsync(string audioBase64, string mimeType, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (!IsConfigured)
         {
             throw new InvalidOperationException(
                 "Server voice AI key (GEMINI_API_KEY) is not configured yet. Supply transcriptText for local testing or configure GEMINI_API_KEY on the server.");
         }
 
         string cleanMime = string.IsNullOrWhiteSpace(mimeType) ? "audio/mp4" : mimeType;
-        string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(apiKey)}";
+        string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(apiKey!)}";
 
         var payload = new
         {

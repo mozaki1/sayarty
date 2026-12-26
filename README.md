@@ -2,28 +2,27 @@
 
 > **«احچي بالعراقي، تلكة سيارتك!»**
 
-## Repository Structure
-- `docs/00-react-native-crash-course.md` — React Native (Expo) guide for Blazor / Angular / .NET MVC developers
-- `docs/01-architecture-and-algorithm.md` — Closed 5-layer architecture, Iraqi Car Ontology, Cleanliness Scorer, Fair-Price (`لقطة`) Engine & 5-Factor Ranker
-- `backend/` — Closed ASP.NET Core (`.NET 11`) API + proprietary Iraqi voice intelligence engine + xUnit tests + Azure-ready `Dockerfile`
-- `mobile/` *(next step)* — Thin React Native (Expo + TypeScript) mobile app for Android (`.apk`) & iOS (TestFlight / Expo Go)
+## Clean Architecture + SOLID Repository Structure
+Open **`backend/Sayarty.slnx`** in **Visual Studio 2026** to see the full stack (Backend + Mobile + Docs) in one Solution Explorer:
 
-## Running & Testing the Closed Backend Locally
+- `backend/src/Sayarty.Domain` — Pure entities, enums, value objects, `ICleanlinessScorer`, `IFairPriceEngine` *(zero external dependencies)*
+- `backend/src/Sayarty.Application` — Segregated SOLID interfaces (ISP/DIP), `IraqiDialectParser`, `SayartyRanker`, OCP `IRelaxationStrategy` pipeline, `IraqiReplyComposer`, `VoiceListingExtractor`, and focused Use Cases (`VoiceSearchUseCase`, `VoiceListingUseCase`, `CarCatalogQueryUseCase`, `FlywheelQueryUseCase`)
+- `backend/src/Sayarty.Infrastructure` — Swappable adapters (`DefaultIraqiAutomotiveOntologyProvider`, `InMemoryCarCatalogRepository` → PostgreSQL/pgvector, `InMemoryVoiceSessionStore` → Redis, `InMemoryFlywheelLogger`, `GeminiVoiceProvider`)
+- `backend/src/Sayarty.Api` — Thin ASP.NET Core (`.NET 11`) composition root + Minimal API endpoints + Azure-ready `Dockerfile` & `deploy-azure.ps1`
+- `backend/tests/Sayarty.UnitTests` — Automated xUnit suite covering Iraqi slang, Cleanliness/Fair-Price guardrails, OCP relaxation, DIP audio stubs, and Voice-to-List
+- `mobile/` — Thin React Native (Expo + TypeScript) mobile app for Android (`.apk`) & iOS (TestFlight / Expo Go)
+- `docs/` — Blazor-to-React-Native crash course & closed algorithm blueprint
+
+## Running & Testing Locally
 ```powershell
 cd backend
 dotnet test Sayarty.slnx
-dotnet run --project src/Sayarty.Api
+dotnet run --project src/Sayarty.Api --launch-profile lan-phone-test
 ```
 
 ### Enabling Live Iraqi Microphone Transcription (Server-Side Only!)
 Never put any AI API key inside the mobile app. Set it strictly on the server (or Azure Key Vault / Azure Container Apps secret):
 ```powershell
 $env:GEMINI_API_KEY = "YOUR_SERVER_KEY"
-dotnet run --project src/Sayarty.Api
+dotnet run --project src/Sayarty.Api --launch-profile lan-phone-test
 ```
-
-## Delivering to Abu Zainab in Iraq
-1. Deploy `backend/` to a public HTTPS endpoint (e.g. **Azure Container Apps** using `backend/Dockerfile`).
-2. Point `mobile/` to that public HTTPS URL.
-3. Build an installable **Android `.apk`** via `eas build --platform android --profile preview` (send the `.apk` link directly over WhatsApp!) or **iOS TestFlight** for iPhone.
-4. Review Abu Zainab's real Iraqi test phrases via `GET /api/v1/flywheel/logs` to tune local slang accuracy.

@@ -1,15 +1,12 @@
-using Sayarty.Core.Algorithms;
-using Sayarty.Core.Models;
+using Sayarty.Domain.Entities;
+using Sayarty.Domain.Enums;
+using Sayarty.Domain.Services;
 
-namespace Sayarty.Core.Services;
+namespace Sayarty.Infrastructure.Persistence;
 
-/// <summary>
-/// Realistic synthetic Iraqi automotive marketplace seed catalog (Baghdad, Erbil, Basra, Mosul, Najaf)
-/// for MVP testing with Abu Zainab and live showroom demos. Zero real PII.
-/// </summary>
 public static class IraqiSeedCatalog
 {
-    public static List<CarListing> CreateScoredSeed(CleanlinessScorer cleanlinessScorer, FairPriceEngine fairPriceEngine)
+    public static List<CarListing> CreateScoredSeed(ICleanlinessScorer cleanlinessScorer, IFairPriceEngine fairPriceEngine)
     {
         var shBayaa = new ShowroomInfo("sh-01", "معرض النخيل — بغداد، البياع", "Al-Nakheel Showroom — Baghdad, Al-Bayaa", "بغداد", "Baghdad", "البياع", "Al-Bayaa", "+9647701110001", true, 0.94);
         var shNahda = new ShowroomInfo("sh-02", "معرض السلام — بغداد، النهضة", "Al-Salam Showroom — Baghdad, Al-Nahda", "بغداد", "Baghdad", "النهضة", "Al-Nahda", "+9647701110002", true, 0.91);
@@ -264,7 +261,6 @@ public static class IraqiSeedCatalog
                 ConditionSummaryAr = "وارد كوري بدون صبغ · فول بانوراما · شاصي سليم",
                 ConditionSummaryEn = "Korean spec zero paint · Panorama", Showroom = shErbil, ListedAtUtc = now.AddDays(-1)
             },
-            // Deliberately low-cleanliness salvaged car to demonstrate Sayarty's closed anti-junk guardrail!
             new()
             {
                 Id = "IQ-CAR-021", MakeKey = "hyundai", MakeAr = "هيونداي", MakeEn = "Hyundai",
@@ -283,10 +279,9 @@ public static class IraqiSeedCatalog
 
         foreach (var car in cars)
         {
-            car.CleanlinessScore = cleanlinessScorer.CalculateScore(car);
-            var (fairPrice, badge) = fairPriceEngine.Evaluate(car);
-            car.EstimatedFairPriceUsd = fairPrice;
-            car.DealBadge = badge;
+            int clean = cleanlinessScorer.CalculateScore(car);
+            var valuation = fairPriceEngine.Evaluate(car, clean);
+            car.ApplyValuation(clean, valuation.EstimatedFairPriceUsd, valuation.Badge);
         }
 
         return cars;

@@ -1,0 +1,204 @@
+using Sayarty.Application.Abstractions;
+using Sayarty.Application.Algorithms;
+using Sayarty.Application.Contracts;
+using Sayarty.Application.Ontology;
+using Sayarty.Application.Options;
+using Sayarty.Application.UseCases;
+using Sayarty.Domain.Enums;
+using Sayarty.Domain.Services;
+using Sayarty.Domain.ValueObjects;
+using Sayarty.Infrastructure.Ontology;
+using Sayarty.Infrastructure.Persistence;
+
+namespace Sayarty.UnitTests;
+
+public class SayartyCleanArchitectureTests
+{
+    private readonly IIraqiOntologyProvider _ontology = new DefaultIraqiAutomotiveOntologyProvider();
+    private readonly ICleanlinessScorer _cleanliness = new CleanlinessScorer();
+    private readonly IFairPriceEngine _fairPrice = new FairPriceEngine();
+
+    private IIraqiDialectParser CreateParser() => new IraqiDialectParser(_ontology);
+
+    private ISayartyRanker CreateRanker(RankingWeightsOptions? weights = null, IEnumerable<IRelaxationStrategy>? strategies = null) =>
+        new SayartyRanker(
+            weights ?? new RankingWeightsOptions(),
+            strategies ?? [new BudgetRelaxationStrategy(), new ColorAndYearRelaxationStrategy(), new PlateGovernorateRelaxationStrategy()]);
+
+    private (IVoiceSearchUseCase Search, IVoiceListingUseCase Listing, ICarCatalogQueryUseCase Catalog, IFlywheelQueryUseCase Flywheel)
+        CreateUseCases(IMultimodalVoiceProvider? voiceProvider = null)
+    {
+        var parser = CreateParser();
+        var ranker = CreateRanker();
+        var composer = new IraqiReplyComposer(_ontology);
+        var extractor = new VoiceListingExtractor(parser, _ontology, _cleanliness, _fairPrice);
+        var repo = new InMemoryCarCatalogRepository(_cleanliness, _fairPrice);
+        var sessions = new InMemoryVoiceSessionStore();
+        var flywheel = new InMemoryFlywheelLogger();
+        var provider = voiceProvider ?? new StubVoiceProvider("أكو توسان 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين ونص؟");
+
+        return (
+            new VoiceSearchUseCase(provider, parser, repo, sessions, ranker, composer, flywheel),
+            new VoiceListingUseCase(provider, extractor, _ontology, _cleanliness, _fairPrice, ranker, repo, flywheel),
+            new CarCatalogQueryUseCase(repo, ranker, flywheel),
+            new FlywheelQueryUseCase(flywheel)
+        );
+    }
+
+    [Fact]
+    public void Parser_Understands_Iraqi_Tucson_Shaddat_ZeroPaint_Baghdad()
+    {
+        var q = CreateParser().Parse("أكو توسان 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين ونص؟");
+
+        Assert.Contains("tucson", q.ModelKeys);
+        Assert.Equal(2021, q.MinYear);
+        Assert.Equal("white", q.ColorKey);
+        Assert.True(q.RequireZeroPaint);
+        Assert.Equal("baghdad", q.PlateCityKey);
+        Assert.Equal(25000, q.MaxPriceUsd);
+    }
+
+    [Fact]
+    public void Parser_Understands_Monica_Nickname_And_6_Shaddat_Gcc()
+    {
+        var q = CreateParser().Parse("أكو مونيكا 2020 خليجي بدون صبغ جوة 6 شدات وبيها مجال؟");
+
+        Assert.Contains("land_cruiser", q.ModelKeys);
+        Assert.Equal(ImportSpec.Gcc, q.ImportSpec);
+        Assert.Equal(60000, q.MaxPriceUsd);
+        Assert.True(q.IsNegotiable);
+        Assert.True(q.RequireZeroPaint);
+    }
+
+    [Fact]
+    public void Parser_Understands_Combined_Shadda_And_Waraqa_And_Obama_TradeIn()
+    {
+        var q = CreateParser().Parse("أوباما 2020 سودة، السعر شدة و 85 ورقة، تقبل مراوس");
+
+        Assert.Contains("300", q.ModelKeys);
+        Assert.Equal("black", q.ColorKey);
+        Assert.Equal(18500, q.ExactPriceUsd);
+        Assert.True(q.AcceptsTradeIn);
+    }
+
+    [Fact]
+    public void Parser_Understands_3_Shaddat_20_Waraqa_And_Mileage_For_VoiceToList()
+    {
+        var q = CreateParser().Parse("سانتافي 2022 رمادي، وارد خليجي، ماشية 35 ألف، بدون صبغ، رقم بغداد، السعر 3 شدات و 20 ورقة");
+
+        Assert.Contains("santafe", q.ModelKeys);
+        Assert.Equal(2022, q.MinYear);
+        Assert.Equal("grey", q.ColorKey);
+        Assert.Equal(35000, q.MileageKm);
+        Assert.Equal(32000, q.ExactPriceUsd);
+    }
+
+    [Fact]
+    public void PriceFormatter_Converts_Usd_To_Authentic_Iraqi_Arabic()
+    {
+        Assert.Equal("شدتين و 35 ورقة", IraqiPriceFormatter.ToIraqiArabic(23500));
+        Assert.Equal("شدة ونص", IraqiPriceFormatter.ToIraqiArabic(15000));
+        Assert.Equal("5 شدات و 85 ورقة", IraqiPriceFormatter.ToIraqiArabic(58500));
+        Assert.Equal("شدتين", IraqiPriceFormatter.ToIraqiArabic(20000));
+    }
+
+    [Fact]
+    public void Flooded_Salvage_Car_Never_Gets_Loqta_Badge_Despite_Low_Price()
+    {
+        var seed = IraqiSeedCatalog.CreateScoredSeed(_cleanliness, _fairPrice);
+        var salvageTucson = seed.Single(c => c.Id == "IQ-CAR-021");
+
+        Assert.True(salvageTucson.CleanlinessScore < 50);
+        Assert.NotEqual(DealBadge.Loqta, salvageTucson.DealBadge);
+    }
+
+    [Fact]
+    public async Task VoiceSearchUseCase_Returns_Exact_Matches_And_Supports_FollowUp_Refinement()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var first = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "أكو توسان أو سبورتج 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين ونص؟",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        Assert.True(first.ExactMatch);
+        Assert.Equal(2, first.Cars.Count);
+        Assert.Contains("أي أكو!", first.SpokenReplyAr);
+
+        var followUp = await search.RefineAsync(new VoiceSearchRequest(
+            TranscriptText: "أكو بيها مجال؟",
+            AudioBase64: null, AudioMimeType: null, SessionId: first.SessionId));
+
+        Assert.True(followUp.ExactMatch);
+        Assert.Single(followUp.Cars);
+        Assert.Equal("IQ-CAR-001", followUp.Cars[0].Id);
+    }
+
+    [Fact]
+    public async Task Smart_Maku_Bas_Akow_Relaxer_Uses_Ocp_Strategies_And_Never_Returns_Empty()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var res = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "أكو توسان 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين و 15 ورقة؟",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        Assert.False(res.ExactMatch);
+        Assert.NotNull(res.RelaxedReasonAr);
+        Assert.Contains("ماكو", res.RelaxedReasonAr);
+        Assert.Contains("أكو", res.RelaxedReasonAr);
+        Assert.NotEmpty(res.Cars);
+        Assert.Equal("IQ-CAR-001", res.Cars[0].Id);
+    }
+
+    [Fact]
+    public async Task Dip_Allows_Swapping_Audio_Provider_Cleanly_For_Unit_Testing()
+    {
+        var stubAudio = new StubVoiceProvider("أكو مونيكا 2020 خليجي بدون صبغ جوة 6 شدات؟");
+        var (search, _, _, _) = CreateUseCases(stubAudio);
+
+        var res = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: null,
+            AudioBase64: "RkFLRV9BVURJT19CWVRFUw==",
+            AudioMimeType: "audio/mp4",
+            SessionId: null));
+
+        Assert.True(res.ExactMatch);
+        Assert.Single(res.Cars);
+        Assert.Equal("IQ-CAR-003", res.Cars[0].Id);
+    }
+
+    [Fact]
+    public async Task VoiceListingUseCase_Extracts_15Sec_Dealer_Speech_And_Publishes_Live()
+    {
+        var (_, listing, catalog, flywheel) = CreateUseCases();
+
+        var draft = await listing.CreateDraftAsync(new VoiceListingDraftRequest(
+            TranscriptText: "سانتافي 2022 رمادي، وارد خليجي، ماشية 35 ألف، بدون صبغ، رقم بغداد، السعر 3 شدات و 20 ورقة وبيها مجال",
+            AudioBase64: null, AudioMimeType: null, ShowroomNameAr: "معرض أبو زينب — بغداد", DealerPhone: "+9647701234567"));
+
+        Assert.Equal("santafe", draft.ModelKey);
+        Assert.Equal(2022, draft.Year);
+        Assert.Equal(32000, draft.PriceUsd);
+        Assert.True(draft.PreviewCleanlinessScore >= 95);
+        Assert.Empty(draft.MissingFieldsAr);
+
+        var published = await listing.PublishAsync(new PublishListingRequest(
+            draft.DraftId, draft.MakeKey, draft.ModelKey, draft.Year, draft.ColorKey,
+            draft.PriceUsd, draft.ImportSpec, draft.PlateCityKey, draft.MileageKm,
+            draft.PaintStatus, draft.IsNegotiable, draft.AcceptsTradeIn,
+            ChassisClean: true, AirbagsIntact: true, FloodFree: true,
+            ShowroomNameAr: "معرض أبو زينب — بغداد", DealerPhone: "+9647701234567"));
+
+        Assert.NotNull(await catalog.GetByIdAsync(published.Id));
+        var logs = await flywheel.GetRecentLogsAsync();
+        Assert.True(logs.Count >= 2);
+    }
+
+    private sealed class StubVoiceProvider(string fakeTranscript) : IMultimodalVoiceProvider
+    {
+        public bool IsConfigured => true;
+        public Task<string> TranscribeIraqiAudioAsync(string audioBase64, string mimeType, CancellationToken ct = default)
+            => Task.FromResult(fakeTranscript);
+    }
+}

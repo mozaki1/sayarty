@@ -1,9 +1,31 @@
 ﻿<Solution>
   <Folder Name="/src/">
-    <Project Path="src/Sayarty.Core/Sayarty.Core.csproj" />
+    <Project Path="src/Sayarty.Domain/Sayarty.Domain.csproj" />
+    <Project Path="src/Sayarty.Application/Sayarty.Application.csproj" />
+    <Project Path="src/Sayarty.Infrastructure/Sayarty.Infrastructure.csproj" />
     <Project Path="src/Sayarty.Api/Sayarty.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Sayarty.Core.Tests/Sayarty.Core.Tests.csproj" />
+    <Project Path="tests/Sayarty.UnitTests/Sayarty.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/mobile/">
+    <File Path="../mobile/App.tsx" />
+    <File Path="../mobile/app.json" />
+    <File Path="../mobile/eas.json" />
+    <File Path="../mobile/package.json" />
+    <File Path="../mobile/.env.example" />
+    <File Path="../mobile/src/api/sayartyApi.ts" />
+    <File Path="../mobile/src/hooks/useVoiceRecorder.ts" />
+    <File Path="../mobile/src/screens/VoiceHomeScreen.tsx" />
+    <File Path="../mobile/src/screens/ResultsScreen.tsx" />
+    <File Path="../mobile/src/screens/CarDetailScreen.tsx" />
+    <File Path="../mobile/src/screens/SellByVoiceScreen.tsx" />
+    <File Path="../mobile/src/theme/colors.ts" />
+    <File Path="../mobile/src/types/sayarty.ts" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="../README.md" />
+    <File Path="../docs/00-react-native-crash-course.md" />
+    <File Path="../docs/01-architecture-and-algorithm.md" />
   </Folder>
 </Solution>

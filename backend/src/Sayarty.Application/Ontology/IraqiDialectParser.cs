@@ -1,19 +1,20 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
-using Sayarty.Core.Models;
+using Sayarty.Application.Abstractions;
+using Sayarty.Domain.Enums;
+using Sayarty.Domain.ValueObjects;
 
-namespace Sayarty.Core.Ontology;
+namespace Sayarty.Application.Ontology;
 
 /// <summary>
-/// Deterministic Iraqi dialect & automotive slang parser.
-/// Converts spoken Iraqi transcripts ("أكو توسان 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين ونص")
-/// into guaranteed-accurate structured filters without LLM arithmetic hallucinations.
+/// Deterministic Iraqi dialect & automotive slang parser (SRP + DIP via IIraqiOntologyProvider).
 /// </summary>
-public sealed partial class IraqiDialectParser
+public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) : IIraqiDialectParser
 {
     public ParsedIraqiQuery Parse(string transcript)
     {
         var result = new ParsedIraqiQuery { RawTranscript = transcript ?? string.Empty };
-        var norm = IraqiAutomotiveOntology.NormalizeArabic(transcript ?? string.Empty);
+        var norm = ArabicTextNormalizer.Normalize(transcript ?? string.Empty);
         if (string.IsNullOrEmpty(norm)) return result;
 
         ExtractModelsAndMakes(norm, result);
@@ -29,10 +30,6 @@ public sealed partial class IraqiDialectParser
         return result;
     }
 
-    /// <summary>
-    /// Merges a conversational follow-up ("ماكو أرخص شوية؟", "بس لون أسود", "أكو بيها مجال؟")
-    /// onto an existing session's parsed query without losing previous constraints.
-    /// </summary>
     public ParsedIraqiQuery MergeFollowUp(ParsedIraqiQuery previous, string followUpTranscript)
     {
         var merged = previous.Clone();
@@ -63,58 +60,48 @@ public sealed partial class IraqiDialectParser
         if (delta.PreferFuelEfficient) merged.PreferFuelEfficient = true;
         if (delta.PreferFamilyFriendly) merged.PreferFamilyFriendly = true;
         if (delta.PreferLoqta) merged.PreferLoqta = true;
-
         if (delta.MinPriceUsd.HasValue) merged.MinPriceUsd = delta.MinPriceUsd;
         if (delta.MaxPriceUsd.HasValue) merged.MaxPriceUsd = delta.MaxPriceUsd;
 
         if (delta.RefineCheaper)
         {
             merged.RefineCheaper = true;
-            if (merged.MaxPriceUsd.HasValue)
+            if (merged.MaxPriceUsd is int currentMax)
             {
-                // Tighten ceiling by 12% when user says "ماكو أرخص شوية؟"
-                merged.MaxPriceUsd = (int)Math.Round(merged.MaxPriceUsd.Value * 0.88 / 100.0) * 100;
+                merged.MaxPriceUsd = (int)Math.Round(currentMax * 0.88 / 100.0) * 100;
             }
         }
 
         if (delta.RefineNewer)
         {
             merged.RefineNewer = true;
-            if (merged.MinYear.HasValue) merged.MinYear = Math.Min(2026, merged.MinYear.Value + 1);
+            if (merged.MinYear is int minYear) merged.MinYear = Math.Min(2026, minYear + 1);
         }
 
         return merged;
     }
 
-    private static void ExtractModelsAndMakes(string norm, ParsedIraqiQuery q)
+    private void ExtractModelsAndMakes(string norm, ParsedIraqiQuery q)
     {
-        foreach (var model in IraqiAutomotiveOntology.ModelsCatalog)
+        foreach (var model in ontology.Models)
         {
-            foreach (var alias in model.IraqiAliases)
+            if (model.IraqiAliases.Any(alias => norm.Contains(ArabicTextNormalizer.Normalize(alias), StringComparison.Ordinal)))
             {
-                var normAlias = IraqiAutomotiveOntology.NormalizeArabic(alias);
-                if (ContainsTerm(norm, normAlias))
-                {
-                    if (!q.ModelKeys.Contains(model.ModelKey)) q.ModelKeys.Add(model.ModelKey);
-                    if (!q.MakeKeys.Contains(model.MakeKey)) q.MakeKeys.Add(model.MakeKey);
-                    break;
-                }
+                if (!q.ModelKeys.Contains(model.ModelKey)) q.ModelKeys.Add(model.ModelKey);
+                if (!q.MakeKeys.Contains(model.MakeKey)) q.MakeKeys.Add(model.MakeKey);
             }
         }
 
-        foreach (var (makeKey, aliases) in IraqiAutomotiveOntology.MakeAliases)
+        foreach (var (makeKey, aliases) in ontology.MakeAliases)
         {
             if (q.MakeKeys.Contains(makeKey)) continue;
-            if (aliases.Any(a => ContainsTerm(norm, IraqiAutomotiveOntology.NormalizeArabic(a))))
-            {
+            if (aliases.Any(a => norm.Contains(ArabicTextNormalizer.Normalize(a), StringComparison.Ordinal)))
                 q.MakeKeys.Add(makeKey);
-            }
         }
     }
 
     private static void ExtractYears(string norm, ParsedIraqiQuery q)
     {
-        // Range like "2018-2021" or "من 2019 الى 2022"
         var rangeMatch = YearRangeRegex().Match(norm);
         if (rangeMatch.Success)
         {
@@ -136,14 +123,9 @@ public sealed partial class IraqiDialectParser
         {
             int y = years[0];
             if (norm.Contains("فوك " + y) || norm.Contains("احدث من " + y) || norm.Contains("من " + y))
-            {
                 q.MinYear = y;
-            }
             else
-            {
-                q.MinYear = y;
-                q.MaxYear = y;
-            }
+                q.MinYear = q.MaxYear = y;
         }
         else if (years.Count >= 2)
         {
@@ -152,11 +134,11 @@ public sealed partial class IraqiDialectParser
         }
     }
 
-    private static void ExtractColor(string norm, ParsedIraqiQuery q)
+    private void ExtractColor(string norm, ParsedIraqiQuery q)
     {
-        foreach (var color in IraqiAutomotiveOntology.Colors)
+        foreach (var color in ontology.Colors)
         {
-            if (color.Aliases.Any(a => ContainsTerm(norm, IraqiAutomotiveOntology.NormalizeArabic(a))))
+            if (color.Aliases.Any(a => norm.Contains(ArabicTextNormalizer.Normalize(a), StringComparison.Ordinal)))
             {
                 q.ColorKey = color.Key;
                 return;
@@ -164,11 +146,11 @@ public sealed partial class IraqiDialectParser
         }
     }
 
-    private static void ExtractPlate(string norm, ParsedIraqiQuery q)
+    private void ExtractPlate(string norm, ParsedIraqiQuery q)
     {
-        foreach (var plate in IraqiAutomotiveOntology.Plates)
+        foreach (var plate in ontology.Plates)
         {
-            if (plate.Aliases.Any(a => ContainsTerm(norm, IraqiAutomotiveOntology.NormalizeArabic(a))))
+            if (plate.Aliases.Any(a => norm.Contains(ArabicTextNormalizer.Normalize(a), StringComparison.Ordinal)))
             {
                 q.PlateCityKey = plate.Key;
                 return;
@@ -189,13 +171,10 @@ public sealed partial class IraqiDialectParser
     {
         if (ContainsAny(norm, ["بدون صبغ", "بلا صبغ", "ما بيها صبغ", "دعاميه لدعاميه", "صفر صبغ", "zero paint"]))
             q.RequireZeroPaint = true;
-
         if (ContainsAny(norm, ["شاصي سليم", "بدون ضرر شاصي", "شاصي نظيف", "clean chassis"]))
             q.RequireCleanChassis = true;
-
         if (ContainsAny(norm, ["ايرباك سليم", "ايرباكات سليمه", "بدون ايرباك"]))
             q.RequireIntactAirbags = true;
-
         if (ContainsAny(norm, ["مو غركانه", "مو غرقانه", "بدون غرك", "بدون غرق", "نظيفه", "مكفوله"]))
             q.RequireFloodFree = true;
     }
@@ -207,35 +186,23 @@ public sealed partial class IraqiDialectParser
         else if (ContainsAny(norm, ["قفل", "سعر نهائي", "ثابت"]))
             q.IsNegotiable = false;
 
-        if (ContainsAny(norm, ["مراوس", "مراوسه", "بدل", "trade"]))
-            q.AcceptsTradeIn = true;
+        if (ContainsAny(norm, ["مراوس", "مراوسه", "بدل", "trade"])) q.AcceptsTradeIn = true;
+        if (ContainsAny(norm, ["عائليه", "عائله", "للعائله", "family"])) q.PreferFamilyFriendly = true;
+        if (ContainsAny(norm, ["اقتصاديه", "اقتصادي", "تصرف قليل", "قليل بنزين", "هايبرد", "هجين", "4 سلندر", "fuel"])) q.PreferFuelEfficient = true;
+        if (ContainsAny(norm, ["لقطه", "صيده", "سعر زين", "رخيصه", "deal"])) q.PreferLoqta = true;
+        if (ContainsAny(norm, ["ارخص شويه", "ماكو ارخص", "ارخص", "cheaper"])) q.RefineCheaper = true;
+        if (ContainsAny(norm, ["احدث", "موديل اعلى", "newer"])) q.RefineNewer = true;
 
-        if (ContainsAny(norm, ["عائليه", "عائله", "للعائله", "family"]))
-            q.PreferFamilyFriendly = true;
-
-        if (ContainsAny(norm, ["اقتصاديه", "اقتصادي", "تصرف قليل", "قليل بنزين", "هايبرد", "هجين", "4 سلندر", "fuel"]))
-            q.PreferFuelEfficient = true;
-
-        if (ContainsAny(norm, ["لقطه", "صيده", "سعر زين", "رخيصه", "deal"]))
-            q.PreferLoqta = true;
-
-        if (ContainsAny(norm, ["ارخص شويه", "ماكو ارخص", "ارخص", "cheaper"]))
-            q.RefineCheaper = true;
-
-        if (ContainsAny(norm, ["احدث", "موديل اعلى", "newer"]))
-            q.RefineNewer = true;
-
-        if (ContainsAny(norm, ["عاليه", "عالي", "دفع رباعي", "جيب", "suv"]) && q.ModelKeys.Count == 0)
-            q.BodyType = BodyType.Suv;
-        else if (ContainsAny(norm, ["صالون", "سيدان", "sedan"]) && q.ModelKeys.Count == 0)
-            q.BodyType = BodyType.Sedan;
-        else if (ContainsAny(norm, ["بيك اب", "حمل", "pickup"]) && q.ModelKeys.Count == 0)
-            q.BodyType = BodyType.Pickup;
+        if (q.ModelKeys.Count == 0)
+        {
+            if (ContainsAny(norm, ["عاليه", "عالي", "دفع رباعي", "جيب", "suv"])) q.BodyType = BodyType.Suv;
+            else if (ContainsAny(norm, ["صالون", "سيدان", "sedan"])) q.BodyType = BodyType.Sedan;
+            else if (ContainsAny(norm, ["بيك اب", "حمل", "pickup"])) q.BodyType = BodyType.Pickup;
+        }
     }
 
     private static void ExtractMileage(string norm, ParsedIraqiQuery q)
     {
-        // e.g. "ماشية 35 الف" or "ماشيه 42000"
         var mThousand = MileageThousandRegex().Match(norm);
         if (mThousand.Success)
         {
@@ -245,52 +212,32 @@ public sealed partial class IraqiDialectParser
 
         var mExact = MileageExactRegex().Match(norm);
         if (mExact.Success)
-        {
             q.MileageKm = int.Parse(mExact.Groups[1].Value.Replace(",", ""));
-        }
     }
 
-    /// <summary>
-    /// Parses authentic Iraqi street pricing:
-    /// - "شدتين ونص" => $25,000
-    /// - "3 شدات و 20 ورقة" => $32,000
-    /// - "شدة و 48 ورقة" => $14,800
-    /// - "5 شدات و85 ورقة" => $58,500
-    /// - "دفتر ونص" => $15,000
-    /// - "150 ورقة" => $15,000
-    /// - "20 مليون" (IQD) => ~$13,333 USD
-    /// - "$25,000" / "25000 دولار" => $25,000
-    /// </summary>
-    private static void ExtractIraqiPrice(string norm, ParsedIraqiQuery q)
+    private void ExtractIraqiPrice(string norm, ParsedIraqiQuery q)
     {
         int? totalUsd = ParseShaddaAndWaraqa(norm)
             ?? ParseStandaloneWaraqa(norm)
             ?? ParseMillionIqd(norm)
             ?? ParsePlainUsd(norm);
 
-        if (!totalUsd.HasValue || totalUsd.Value <= 0) return;
+        if (totalUsd is not > 0) return;
 
         int value = totalUsd.Value;
         q.ExactPriceUsd = value;
 
         if (ContainsAny(norm, ["جوه", "جوة", "اقل من", "تحت", "ما يتجاوز", "حد اقصى", "under", "below"]))
-        {
             q.MaxPriceUsd = value;
-        }
         else if (ContainsAny(norm, ["فوك", "فوق", "اكثر من", "اعلى من", "above", "over"]))
-        {
             q.MinPriceUsd = value;
-        }
         else if (ContainsAny(norm, ["بحدود", "حوالي", "تقريبا", "بمبلغ", "around"]))
         {
             q.MinPriceUsd = (int)Math.Round(value * 0.85 / 100.0) * 100;
             q.MaxPriceUsd = (int)Math.Round(value * 1.12 / 100.0) * 100;
         }
         else
-        {
-            // Default buyer mention like "سيارة بشدتين" => treat as soft ceiling (+10% margin)
             q.MaxPriceUsd = (int)Math.Round(value * 1.10 / 100.0) * 100;
-        }
     }
 
     private static int? ParseShaddaAndWaraqa(string norm)
@@ -298,22 +245,19 @@ public sealed partial class IraqiDialectParser
         double shaddas = 0;
         bool foundShadda = false;
 
-        // "نص شدة" / "نصف شدة" => 0.5 shadda ($5,000)
         if (ContainsAny(norm, ["نص شده", "نصف شده", "نص دفتر", "نصف دفتر"]))
         {
             shaddas = 0.5;
             foundShadda = true;
         }
 
-        // Numeric shadda: "3 شدات", "6 شدات", "2.5 شدة", "5 دفاتر"
         var numShadda = NumericShaddaRegex().Match(norm);
         if (numShadda.Success)
         {
-            shaddas = double.Parse(numShadda.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            shaddas = double.Parse(numShadda.Groups[1].Value, CultureInfo.InvariantCulture);
             foundShadda = true;
         }
 
-        // Arabic dual / word forms if not numeric
         if (!foundShadda)
         {
             if (ContainsAny(norm, ["شدتين", "دفترين"])) { shaddas = 2; foundShadda = true; }
@@ -328,28 +272,12 @@ public sealed partial class IraqiDialectParser
         if (!foundShadda) return null;
 
         int usd = (int)Math.Round(shaddas * 10000);
+        if (ContainsAny(norm, ["ونص", "و نص", "ونصف", "و نصف"])) usd += 5000;
+        else if (ContainsAny(norm, ["وربع", "و ربع"])) usd += 2500;
 
-        // Check "+ نص" ("شدتين ونص" => +$5,000, "شدة ونص" => +$5,000)
-        if (ContainsAny(norm, ["ونص", "و نص", "ونصف", "و نصف"]))
-        {
-            usd += 5000;
-        }
-        else if (ContainsAny(norm, ["وربع", "و ربع"]))
-        {
-            usd += 2500;
-        }
-
-        // Check additional waraqa: "3 شدات و 20 ورقة" or "شدة و48 ورقه"
         var waraqaMatch = NumericWaraqaRegex().Match(norm);
-        if (waraqaMatch.Success)
-        {
-            int waraqa = int.Parse(waraqaMatch.Groups[1].Value);
-            usd += waraqa * 100;
-        }
-        else if (ContainsAny(norm, ["ورقتين"]))
-        {
-            usd += 200;
-        }
+        if (waraqaMatch.Success) usd += int.Parse(waraqaMatch.Groups[1].Value) * 100;
+        else if (ContainsAny(norm, ["ورقتين"])) usd += 200;
 
         return usd;
     }
@@ -357,42 +285,30 @@ public sealed partial class IraqiDialectParser
     private static int? ParseStandaloneWaraqa(string norm)
     {
         var m = NumericWaraqaRegex().Match(norm);
-        if (m.Success)
-        {
-            return int.Parse(m.Groups[1].Value) * 100;
-        }
-        if (ContainsAny(norm, ["ورقتين"])) return 200;
-        return null;
+        if (m.Success) return int.Parse(m.Groups[1].Value) * 100;
+        return ContainsAny(norm, ["ورقتين"]) ? 200 : null;
     }
 
-    private static int? ParseMillionIqd(string norm)
+    private int? ParseMillionIqd(string norm)
     {
         var m = MillionIqdRegex().Match(norm);
         if (!m.Success) return null;
-        double millions = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        double millions = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
         if (ContainsAny(norm, ["ونص", "و نص"])) millions += 0.5;
         int iqd = (int)Math.Round(millions * 1_000_000);
-        return (int)Math.Round(iqd / (double)IraqiAutomotiveOntology.DefaultIqdPerUsd / 100.0) * 100;
+        return (int)Math.Round(iqd / (double)ontology.DefaultIqdPerUsd / 100.0) * 100;
     }
 
     private static int? ParsePlainUsd(string norm)
     {
         var m = PlainUsdRegex().Match(norm);
         if (!m.Success) return null;
-        string raw = m.Groups[1].Value.Replace(",", "");
-        if (!int.TryParse(raw, out int val)) return null;
-        if (val is >= 1000 and <= 300000) return val;
-        return null;
-    }
-
-    private static bool ContainsTerm(string text, string term)
-    {
-        if (string.IsNullOrEmpty(term)) return false;
-        return text.Contains(term, StringComparison.Ordinal);
+        string raw = (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).Replace(",", "");
+        return int.TryParse(raw, out int val) && val is >= 1000 and <= 300000 ? val : null;
     }
 
     private static bool ContainsAny(string text, string[] terms) =>
-        terms.Any(t => text.Contains(IraqiAutomotiveOntology.NormalizeArabic(t), StringComparison.Ordinal));
+        terms.Any(t => text.Contains(ArabicTextNormalizer.Normalize(t), StringComparison.Ordinal));
 
     [GeneratedRegex(@"\b(20\d{2})\s*(?:-|الى|لحد|ل)\s*(20\d{2})\b")]
     private static partial Regex YearRangeRegex();
