@@ -15,6 +15,7 @@ import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { colors } from '../theme/colors';
 import { AppLang } from '../types/sayarty';
+import { unlockWebAudio } from '../utils/iraqiSpeaker';
 
 interface Props {
   lang: AppLang;
@@ -51,6 +52,7 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
 
   async function handleMicPress() {
     if (loading) return;
+    unlockWebAudio();
     setVoiceNote(null);
 
     // Instant zero-key Iraqi Arabic (ar-IQ) mic on Chrome/Edge when GEMINI_API_KEY isn't set yet

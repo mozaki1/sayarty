@@ -18,7 +18,7 @@ import { SellByVoiceScreen } from './src/screens/SellByVoiceScreen';
 import { VoiceHomeScreen } from './src/screens/VoiceHomeScreen';
 import { colors } from './src/theme/colors';
 import { AppLang, RankedCarDto, VoiceSearchResponse } from './src/types/sayarty';
-import { speakIraqiReply, stopIraqiSpeech } from './src/utils/iraqiSpeaker';
+import { SpeakOutcome, speakIraqiReply, stopIraqiSpeech, unlockWebAudio } from './src/utils/iraqiSpeaker';
 
 // Enable Arabic RTL support natively for Iraqi users
 I18nManager.allowRTL(true);
@@ -35,6 +35,7 @@ export default function App() {
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
   const [serverVoiceAiReady, setServerVoiceAiReady] = useState(false);
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
+  const [voiceEngineBadge, setVoiceEngineBadge] = useState<SpeakOutcome | null>(null);
 
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
 
@@ -61,6 +62,7 @@ export default function App() {
     audioBase64?: string;
     audioMimeType?: string;
   }) {
+    unlockWebAudio();
     setLoading(true);
     try {
       const res = await sayartyApi.voiceSearch({
@@ -75,7 +77,8 @@ export default function App() {
       setSelectedCar(null);
       setActiveTab('results');
       if (voiceReplyEnabled) {
-        void speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64);
+        const outcome = await speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64);
+        setVoiceEngineBadge(outcome);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -89,6 +92,7 @@ export default function App() {
   }
 
   async function handleRefine(followUpAr: string) {
+    unlockWebAudio();
     setLoading(true);
     try {
       const res = await sayartyApi.voiceRefine({
@@ -98,7 +102,8 @@ export default function App() {
       });
       setSearchResult(res);
       if (voiceReplyEnabled) {
-        void speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64);
+        const outcome = await speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64);
+        setVoiceEngineBadge(outcome);
       }
     } catch (err) {
       Alert.alert(t('خطأ', 'Error'), err instanceof Error ? err.message : String(err));
@@ -189,9 +194,11 @@ export default function App() {
                 void loadInitialListings();
               }}
               onBackToMic={() => setActiveTab('voice')}
-              onReplayReply={() => {
+              voiceEngineBadge={voiceEngineBadge}
+              onReplayReply={async () => {
                 if (searchResult) {
-                  void speakIraqiReply(searchResult.spokenReplyAr, searchResult.spokenAudioBase64);
+                  const outcome = await speakIraqiReply(searchResult.spokenReplyAr, searchResult.spokenAudioBase64);
+                  setVoiceEngineBadge(outcome);
                 }
               }}
             />

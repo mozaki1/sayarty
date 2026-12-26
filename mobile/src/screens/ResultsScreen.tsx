@@ -11,12 +11,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { AppLang, RankedCarDto, VoiceSearchResponse } from '../types/sayarty';
+import { SpeakOutcome } from '../utils/iraqiSpeaker';
 
 interface Props {
   lang: AppLang;
   loading: boolean;
   searchResult: VoiceSearchResponse | null;
   allCars: RankedCarDto[];
+  voiceEngineBadge: SpeakOutcome | null;
   onSelectCar: (car: RankedCarDto) => void;
   onRefine: (followUpAr: string) => Promise<void>;
   onResetAll: () => void;
@@ -29,6 +31,7 @@ export function ResultsScreen({
   loading,
   searchResult,
   allCars,
+  voiceEngineBadge,
   onSelectCar,
   onRefine,
   onResetAll,
@@ -65,6 +68,9 @@ export function ResultsScreen({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Pressable onPress={onReplayReply} style={styles.speakerBtn}>
                 <Ionicons name="volume-high-outline" size={16} color={colors.primary} />
+                {voiceEngineBadge === 'autoplay-blocked' && (
+                  <Text style={styles.tapPlayText}>{t('اضغط للسماع', 'Tap to hear')}</Text>
+                )}
               </Pressable>
               <Pressable onPress={onResetAll}>
                 <Text style={styles.resetLink}>{t('الكل', 'All')}</Text>
@@ -72,6 +78,15 @@ export function ResultsScreen({
             </View>
           )}
         </View>
+        {searchResult && voiceEngineBadge && (
+          <Text style={styles.voiceSourceLabel}>
+            {voiceEngineBadge === 'azure-iraqi'
+              ? t('🔊 صوت باسل العراقي (Azure ar-IQ)', '🔊 Iraqi Neural Voice (Azure ar-IQ)')
+              : voiceEngineBadge === 'autoplay-blocked'
+                ? t('🔊 اضغط أيقونة السماعة لسماع الرد بصوت باسل العراقي', '🔊 Tap the speaker icon to hear the Iraqi voice reply')
+                : t('🔊 صوت المتصفح الافتراضي', '🔊 Browser Default TTS')}
+          </Text>
+        )}
 
         <View style={styles.chipWrap}>
           {chips.map((ch, idx) => (
@@ -221,9 +236,23 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   speakerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     backgroundColor: colors.primaryLight,
-    padding: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     borderRadius: 999,
+  },
+  tapPlayText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  voiceSourceLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.primary,
   },
   chipWrap: {
     flexDirection: 'row',

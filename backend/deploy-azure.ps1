@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Deploys the Sayarty (سيارتي) Closed .NET Backend to Azure Container Apps
     so Abu Zainab can test the mobile app 24/7 from Iraq over HTTPS.
