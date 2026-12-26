@@ -141,12 +141,14 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
         {loading
           ? t('جاري البحث في محرك «سيارتي»...', 'Searching Sayarty closed engine...')
           : activeListening
-            ? t('أسمعك الآن... احچي بالعراقي!', 'Listening now... speak in Iraqi!')
+            ? useBrowserFallback
+              ? t('أسمعك الآن... احچي بالعراقي!', 'Listening now... speak in Iraqi!')
+              : t('جاري التسجيل... احچي بالعراقي وبعدها اضغط إيقاف ⏹', 'Recording... speak in Iraqi, then tap Stop ⏹')
             : useBrowserFallback
               ? voiceLang === 'ar-IQ'
                 ? t('المايك مضبوط على العراقي (ar-IQ) — اضغط واحچي!', 'Mic set to Iraqi Arabic (ar-IQ) — tap & speak!')
                 : t('المايك مضبوط على الإنكليزي (en-US) — اضغط واحچي!', 'Mic set to English (en-US) — tap & speak!')
-              : t('اضغط المايك واحچي بالعراقي', 'Tap the mic and speak in Iraqi')}
+              : t('المايك الذكي (Gemini العراقي) جاهز — اضغط واحچي ثم اضغط إيقاف', 'Gemini Iraqi Mic ready — tap, speak, then tap Stop')}
       </Text>
       {useBrowserFallback && (
         <Pressable
