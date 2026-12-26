@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "سيارتي - Sayarty",
+    "slug": "sayarty",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "iq.sayarty.app",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "تطبيق سيارتي يحتاج المايكروفون للبحث عن السيارات وعرضها بصوتك باللهجة العراقية.",
+        "NSCameraUsageDescription": "تطبيق سيارتي يحتاج الكاميرا لتصوير سيارتك عند عرضها للبيع.",
+        "NSPhotoLibraryUsageDescription": "تطبيق سيارتي يحتاج الوصول للصور لاختيار صور سيارتك."
+      }
+    },
+    "android": {
+      "package": "iq.sayarty.app",
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0F766E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "تطبيق سيارتي يحتاج المايكروفون للبحث عن السيارات بصوتك باللهجة العراقية."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "تطبيق سيارتي يحتاج الوصول للصور لاختيار صور سيارتك."
+        }
+      ]
+    ]
+  }
+}

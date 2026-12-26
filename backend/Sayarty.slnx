@@ -1,0 +1,9 @@
+﻿<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sayarty.Core/Sayarty.Core.csproj" />
+    <Project Path="src/Sayarty.Api/Sayarty.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sayarty.Core.Tests/Sayarty.Core.Tests.csproj" />
+  </Folder>
+</Solution>

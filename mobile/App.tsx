@@ -1,0 +1,313 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  I18nManager,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { getApiBaseUrl, sayartyApi } from './src/api/sayartyApi';
+import { CarDetailScreen } from './src/screens/CarDetailScreen';
+import { ResultsScreen } from './src/screens/ResultsScreen';
+import { SellByVoiceScreen } from './src/screens/SellByVoiceScreen';
+import { VoiceHomeScreen } from './src/screens/VoiceHomeScreen';
+import { colors } from './src/theme/colors';
+import { AppLang, RankedCarDto, VoiceSearchResponse } from './src/types/sayarty';
+
+// Enable Arabic RTL support natively for Iraqi users
+I18nManager.allowRTL(true);
+
+type TabKey = 'voice' | 'results' | 'sell';
+
+export default function App() {
+  const [lang, setLang] = useState<AppLang>('ar');
+  const [activeTab, setActiveTab] = useState<TabKey>('voice');
+  const [selectedCar, setSelectedCar] = useState<RankedCarDto | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [allCars, setAllCars] = useState<RankedCarDto[]>([]);
+  const [searchResult, setSearchResult] = useState<VoiceSearchResponse | null>(null);
+  const [serverOnline, setServerOnline] = useState<boolean | null>(null);
+
+  const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
+
+  useEffect(() => {
+    void loadInitialListings();
+  }, []);
+
+  async function loadInitialListings() {
+    try {
+      const cars = await sayartyApi.getAllListings();
+      setAllCars(cars);
+      setServerOnline(true);
+    } catch {
+      setServerOnline(false);
+    }
+  }
+
+  async function handleVoiceSearch(args: {
+    transcriptText?: string;
+    audioBase64?: string;
+    audioMimeType?: string;
+  }) {
+    setLoading(true);
+    try {
+      const res = await sayartyApi.voiceSearch({
+        transcriptText: args.transcriptText ?? null,
+        audioBase64: args.audioBase64 ?? null,
+        audioMimeType: args.audioMimeType ?? null,
+        sessionId: null,
+        lang,
+      });
+      setSearchResult(res);
+      setServerOnline(true);
+      setSelectedCar(null);
+      setActiveTab('results');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      Alert.alert(
+        t('تعذر الاتصال بخادم سيارتي', 'Cannot Reach Sayarty Server'),
+        `${msg}\n\nAPI: ${getApiBaseUrl()}`
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRefine(followUpAr: string) {
+    setLoading(true);
+    try {
+      const res = await sayartyApi.voiceRefine({
+        transcriptText: followUpAr,
+        sessionId: searchResult?.sessionId ?? null,
+        lang,
+      });
+      setSearchResult(res);
+    } catch (err) {
+      Alert.alert(t('خطأ', 'Error'), err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleCarPublished(newCar: RankedCarDto) {
+    setAllCars((prev) => [newCar, ...prev]);
+    setSearchResult(null);
+    setSelectedCar(newCar);
+    setActiveTab('results');
+    Alert.alert(t('تم النشر!', 'Published!'), t('سيارتك الآن معروضة على «سيارتي».', 'Your car is now live on Sayarty.'));
+  }
+
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <StatusBar style="dark" />
+
+        {/* Clean Top App Header */}
+        <View style={styles.header}>
+          <View style={styles.brandGroup}>
+            <View style={styles.logoBadge}>
+              <Text style={styles.logoText}>{t('سيارتي', 'Sayarty')}</Text>
+            </View>
+            <View>
+              <Text style={styles.appName}>{t('سيارتي · العراق', 'Sayarty · Iraq')}</Text>
+              <Text style={styles.statusLine}>
+                {serverOnline === true
+                  ? t('● متصل بالمحرك المغلق', '● Connected to Sayarty Engine')
+                  : serverOnline === false
+                    ? t('○ بانتظار تشغيل الخادم', '○ Server Offline (Check API URL)')
+                    : t('جاري الاتصال...', 'Connecting...')}
+              </Text>
+            </View>
+          </View>
+
+          <Pressable onPress={() => setLang(lang === 'ar' ? 'en' : 'ar')} style={styles.langBtn}>
+            <Text style={styles.langText}>{lang === 'ar' ? 'EN' : 'عربي'}</Text>
+          </Pressable>
+        </View>
+
+        {/* Main Active Screen */}
+        <View style={styles.body}>
+          {selectedCar ? (
+            <CarDetailScreen
+              lang={lang}
+              car={selectedCar}
+              sessionId={searchResult?.sessionId}
+              onBack={() => setSelectedCar(null)}
+            />
+          ) : activeTab === 'voice' ? (
+            <VoiceHomeScreen lang={lang} loading={loading} onVoiceSearch={handleVoiceSearch} />
+          ) : activeTab === 'results' ? (
+            <ResultsScreen
+              lang={lang}
+              loading={loading}
+              searchResult={searchResult}
+              allCars={allCars}
+              onSelectCar={(c) => setSelectedCar(c)}
+              onRefine={handleRefine}
+              onResetAll={() => {
+                setSearchResult(null);
+                void loadInitialListings();
+              }}
+              onBackToMic={() => setActiveTab('voice')}
+            />
+          ) : (
+            <SellByVoiceScreen lang={lang} onPublished={handleCarPublished} />
+          )}
+        </View>
+
+        {/* Simple 3-Tab Bottom Navigation */}
+        <View style={styles.tabBar}>
+          <Pressable
+            onPress={() => {
+              setSelectedCar(null);
+              setActiveTab('voice');
+            }}
+            style={styles.tabItem}
+          >
+            <Ionicons
+              name="mic"
+              size={22}
+              color={activeTab === 'voice' && !selectedCar ? colors.primary : colors.textMuted}
+            />
+            <Text
+              style={[
+                styles.tabLabel,
+                activeTab === 'voice' && !selectedCar && styles.tabLabelActive,
+              ]}
+            >
+              {t('اسأل سيارتي', 'Voice')}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              setSelectedCar(null);
+              setActiveTab('results');
+            }}
+            style={styles.tabItem}
+          >
+            <Ionicons
+              name="car-outline"
+              size={22}
+              color={activeTab === 'results' || selectedCar ? colors.primary : colors.textMuted}
+            />
+            <Text
+              style={[
+                styles.tabLabel,
+                (activeTab === 'results' || selectedCar) && styles.tabLabelActive,
+              ]}
+            >
+              {t('السيارات', 'Cars')}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => {
+              setSelectedCar(null);
+              setActiveTab('sell');
+            }}
+            style={styles.tabItem}
+          >
+            <Ionicons
+              name="add-circle-outline"
+              size={22}
+              color={activeTab === 'sell' && !selectedCar ? colors.primary : colors.textMuted}
+            />
+            <Text
+              style={[
+                styles.tabLabel,
+                activeTab === 'sell' && !selectedCar && styles.tabLabelActive,
+              ]}
+            >
+              {t('بيع بصوتك', 'Sell')}
+            </Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: colors.card,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  brandGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  logoBadge: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 12,
+  },
+  logoText: {
+    color: colors.primaryText,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  appName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  statusLine: {
+    fontSize: 11,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  langBtn: {
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  langText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  body: {
+    flex: 1,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: colors.card,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingVertical: 8,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 3,
+  },
+  tabLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  tabLabelActive: {
+    color: colors.primary,
+    fontWeight: '800',
+  },
+});
