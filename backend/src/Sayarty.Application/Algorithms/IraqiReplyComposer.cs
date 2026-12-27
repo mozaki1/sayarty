@@ -96,5 +96,10 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
     }
 
     private static string CleanModelForSpeech(string modelAr) =>
-        modelAr.Replace("(", " ").Replace(")", " ").Replace("/", " ").Replace("·", " ").Trim();
+        string.Join(' ', modelAr
+            .Replace("(", " ")
+            .Replace(")", " ")
+            .Replace("/", " ")
+            .Replace("·", " ")
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 }

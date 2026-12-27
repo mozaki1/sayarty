@@ -67,10 +67,12 @@ export function ResultsScreen({
           {searchResult && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Pressable onPress={onReplayReply} style={styles.speakerBtn}>
-                <Ionicons name="volume-high-outline" size={16} color={colors.primary} />
-                {voiceEngineBadge === 'autoplay-blocked' && (
-                  <Text style={styles.tapPlayText}>{t('اضغط للسماع', 'Tap to hear')}</Text>
-                )}
+                <Ionicons name="volume-high" size={16} color={colors.primary} />
+                <Text style={styles.tapPlayText}>
+                  {voiceEngineBadge === 'autoplay-blocked'
+                    ? t('اضغط للسماع', 'Tap to hear')
+                    : t('إعادة', 'Replay')}
+                </Text>
               </Pressable>
               <Pressable onPress={onResetAll}>
                 <Text style={styles.resetLink}>{t('الكل', 'All')}</Text>

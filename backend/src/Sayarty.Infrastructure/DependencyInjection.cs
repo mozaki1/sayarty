@@ -27,7 +27,7 @@ public static class DependencyInjection
             var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
             var apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
                 ?? configuration["VoiceAi:GeminiApiKey"];
-            var model = configuration["VoiceAi:Model"] ?? "gemini-2.5-flash";
+            var model = configuration["VoiceAi:Model"] ?? "gemini-flash-latest";
             return new GeminiVoiceProvider(httpClient, apiKey, model);
         });
 

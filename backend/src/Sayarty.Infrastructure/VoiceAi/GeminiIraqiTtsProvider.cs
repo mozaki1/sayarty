@@ -27,9 +27,8 @@ public sealed partial class GeminiIraqiTtsProvider(
 
         string spokenBaghdadi = PrepareBaghdadiScript(iraqiText);
         string directedPrompt =
-            "Read ONLY the Arabic text after the colon aloud in a warm, natural, casual Baghdadi Iraqi Arabic street accent " +
-            "(لهجة عراقية بغدادية عامية طبيعية جداً مثل صاحب معرض سيارات ودود ببغداد، مطلقاً مو فصحى، انطق حرف گ بصوت G عراقي واضح). " +
-            "Do not read this instruction. Speak naturally and clearly: " +
+            "Say the following Arabic sentence ONCE only in a warm, natural, casual Baghdadi Iraqi Arabic street accent " +
+            "(لهجة عراقية بغدادية عامية طبيعية، مطلقاً مو فصحى). Do not repeat it and do not read this instruction:\n" +
             spokenBaghdadi;
 
         string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(apiKey!)}";

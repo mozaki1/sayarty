@@ -55,7 +55,7 @@ export function useVoiceRecorder() {
         if (ev.data && ev.data.size > 0) webChunksRef.current.push(ev.data);
       };
       webRecorderRef.current = rec;
-      rec.start();
+      rec.start(250);
       setIsRecording(true);
       return true;
     }

@@ -79,13 +79,16 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
       try {
         const ok = await startRecording();
         if (!ok) {
-          Alert.alert(
-            t('صلاحية المايكروفون', 'Microphone Permission'),
-            t('يرجى السماح بالمايكروفون للبحث بصوتك بالعراقي.', 'Please allow microphone access to search by Iraqi voice.')
-          );
+          const msg = t('يرجى السماح بالمايكروفون للبحث بصوتك بالعراقي.', 'Please allow microphone access to search by Iraqi voice.');
+          setVoiceNote(msg);
+          if (Platform.OS !== 'web') {
+            Alert.alert(t('صلاحية المايكروفون', 'Microphone Permission'), msg);
+          }
         }
       } catch (err) {
-        Alert.alert(t('تنبيه', 'Notice'), err instanceof Error ? err.message : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        setVoiceNote(msg);
+        if (Platform.OS !== 'web') Alert.alert(t('تنبيه', 'Notice'), msg);
       }
       return;
     }
@@ -94,13 +97,18 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
       const audio = await stopAndEncodeBase64();
       if (audio) {
         await onVoiceSearch({ audioBase64: audio.base64, audioMimeType: audio.mimeType });
+      } else {
+        setVoiceNote(t('ما تم التقاط صوت — اضغط المايك واحچي ثانية أو ثانيتين ثم اضغط إيقاف.', 'No audio captured — tap Mic, speak 1–2s, then tap Stop.'));
       }
     } catch (err) {
-      Alert.alert(t('خطأ بالصوت', 'Voice Error'), err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setVoiceNote(msg);
+      if (Platform.OS !== 'web') Alert.alert(t('خطأ بالصوت', 'Voice Error'), msg);
     }
   }
 
   async function handleTypedSubmit() {
+    unlockWebAudio();
     const trimmed = typedQuery.trim();
     if (!trimmed || loading) return;
     await onVoiceSearch({ transcriptText: trimmed });
@@ -189,7 +197,10 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
           <Pressable
             key={i}
             disabled={loading}
-            onPress={() => onVoiceSearch({ transcriptText: ex.ar })}
+            onPress={() => {
+              unlockWebAudio();
+              void onVoiceSearch({ transcriptText: ex.ar });
+            }}
             style={({ pressed }) => [styles.exampleCard, pressed && { backgroundColor: colors.primaryLight }]}
           >
             <Ionicons name="mic-outline" size={18} color={colors.primary} style={{ marginTop: 2 }} />

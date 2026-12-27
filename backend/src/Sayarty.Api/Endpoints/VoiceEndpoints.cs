@@ -20,6 +20,10 @@ public static class VoiceEndpoints
             {
                 return Results.Problem(title: "Voice AI Configuration Required", detail: ex.Message, statusCode: 503);
             }
+            catch (HttpRequestException ex)
+            {
+                return Results.Problem(title: "Voice AI Upstream Error", detail: ex.Message, statusCode: 502);
+            }
         });
 
         group.MapPost("/voice/refine", async (
@@ -35,6 +39,10 @@ public static class VoiceEndpoints
             {
                 return Results.Problem(title: "Voice AI Configuration Required", detail: ex.Message, statusCode: 503);
             }
+            catch (HttpRequestException ex)
+            {
+                return Results.Problem(title: "Voice AI Upstream Error", detail: ex.Message, statusCode: 502);
+            }
         });
 
         group.MapPost("/voice/listing-draft", async (
@@ -49,6 +57,10 @@ public static class VoiceEndpoints
             catch (InvalidOperationException ex)
             {
                 return Results.Problem(title: "Voice AI Configuration Required", detail: ex.Message, statusCode: 503);
+            }
+            catch (HttpRequestException ex)
+            {
+                return Results.Problem(title: "Voice AI Upstream Error", detail: ex.Message, statusCode: 502);
             }
         });
 

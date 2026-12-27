@@ -8,7 +8,7 @@ namespace Sayarty.Infrastructure.VoiceAi;
 /// Server-side Gemini Multimodal Audio adapter implementing IMultimodalVoiceProvider.
 /// API key stays strictly on the server (Env / Azure Key Vault) — NEVER inside the mobile app!
 /// </summary>
-public sealed class GeminiVoiceProvider(HttpClient httpClient, string? apiKey, string model = "gemini-2.5-flash")
+public sealed class GeminiVoiceProvider(HttpClient httpClient, string? apiKey, string model = "gemini-flash-latest")
     : IMultimodalVoiceProvider
 {
     private const string IraqiCarTranscriptionInstruction =
@@ -26,7 +26,7 @@ public sealed class GeminiVoiceProvider(HttpClient httpClient, string? apiKey, s
                 "Server voice AI key (GEMINI_API_KEY) is not configured yet. Supply transcriptText for local testing or configure GEMINI_API_KEY on the server.");
         }
 
-        string cleanMime = string.IsNullOrWhiteSpace(mimeType) ? "audio/mp4" : mimeType;
+        string cleanMime = string.IsNullOrWhiteSpace(mimeType) ? "audio/mp4" : mimeType.Split(';')[0].Trim();
         string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(apiKey!)}";
 
         var payload = new
@@ -52,21 +52,38 @@ public sealed class GeminiVoiceProvider(HttpClient httpClient, string? apiKey, s
             generationConfig = new
             {
                 temperature = 0.0,
-                maxOutputTokens = 256
+                maxOutputTokens = 1024,
+                thinkingConfig = new { thinkingBudget = 0 }
             }
         };
 
         using var response = await httpClient.PostAsJsonAsync(url, payload, ct);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            string errBody = await response.Content.ReadAsStringAsync(ct);
+            string snippet = errBody.Length > 260 ? errBody[..260] : errBody;
+            throw new HttpRequestException($"Gemini STT ({model}) returned {(int)response.StatusCode}: {snippet}");
+        }
 
         using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var text = doc.RootElement
-            .GetProperty("candidates")[0]
-            .GetProperty("content")
-            .GetProperty("parts")[0]
-            .GetProperty("text")
-            .GetString();
+        var candidates = doc.RootElement.GetProperty("candidates");
+        if (candidates.GetArrayLength() == 0)
+            return string.Empty;
 
-        return (text ?? string.Empty).Trim();
+        var parts = candidates[0].GetProperty("content").GetProperty("parts");
+        var chunks = new List<string>();
+        foreach (var part in parts.EnumerateArray())
+        {
+            if (part.TryGetProperty("thought", out var thoughtProp) && thoughtProp.ValueKind == JsonValueKind.True)
+                continue;
+            if (part.TryGetProperty("text", out var tProp))
+            {
+                var piece = tProp.GetString();
+                if (!string.IsNullOrWhiteSpace(piece))
+                    chunks.Add(piece);
+            }
+        }
+
+        return string.Join(' ', chunks).Replace("\r", " ").Replace("\n", " ").Trim();
     }
 }

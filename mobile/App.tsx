@@ -36,6 +36,7 @@ export default function App() {
   const [serverVoiceAiReady, setServerVoiceAiReady] = useState(false);
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
   const [voiceEngineBadge, setVoiceEngineBadge] = useState<SpeakOutcome | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
 
@@ -63,6 +64,7 @@ export default function App() {
     audioMimeType?: string;
   }) {
     unlockWebAudio();
+    setErrorBanner(null);
     setLoading(true);
     try {
       const res = await sayartyApi.voiceSearch({
@@ -82,10 +84,14 @@ export default function App() {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      Alert.alert(
-        t('تعذر الاتصال بخادم سيارتي', 'Cannot Reach Sayarty Server'),
-        `${msg}\n\nAPI: ${getApiBaseUrl()}`
-      );
+      const fullMsg = `${t('تعذر معالجة الصوت:', 'Voice search error:')} ${msg}`;
+      setErrorBanner(fullMsg);
+      if (Platform.OS !== 'web') {
+        Alert.alert(
+          t('تعذر الاتصال بخادم سيارتي', 'Cannot Reach Sayarty Server'),
+          `${msg}\n\nAPI: ${getApiBaseUrl()}`
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -93,6 +99,7 @@ export default function App() {
 
   async function handleRefine(followUpAr: string) {
     unlockWebAudio();
+    setErrorBanner(null);
     setLoading(true);
     try {
       const res = await sayartyApi.voiceRefine({
@@ -106,7 +113,11 @@ export default function App() {
         setVoiceEngineBadge(outcome);
       }
     } catch (err) {
-      Alert.alert(t('خطأ', 'Error'), err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorBanner(msg);
+      if (Platform.OS !== 'web') {
+        Alert.alert(t('خطأ', 'Error'), msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -165,6 +176,16 @@ export default function App() {
           </View>
         </View>
 
+        {/* Visible Cross-Platform Error Banner (Alert.alert is a no-op on Web) */}
+        {errorBanner && (
+          <View style={styles.errorBanner}>
+            <Text style={styles.errorBannerText}>{errorBanner}</Text>
+            <Pressable onPress={() => setErrorBanner(null)} style={styles.errorClose}>
+              <Ionicons name="close" size={16} color={colors.danger} />
+            </Pressable>
+          </View>
+        )}
+
         {/* Main Active Screen */}
         <View style={styles.body}>
           {selectedCar ? (
@@ -196,6 +217,7 @@ export default function App() {
               onBackToMic={() => setActiveTab('voice')}
               voiceEngineBadge={voiceEngineBadge}
               onReplayReply={async () => {
+                unlockWebAudio();
                 if (searchResult) {
                   const outcome = await speakIraqiReply(
                     searchResult.spokenReplyAr,
@@ -357,6 +379,26 @@ const styles = StyleSheet.create({
   },
   body: {
     flex: 1,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: '#FEE2E2',
+    borderBottomWidth: 1,
+    borderBottomColor: '#FCA5A5',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.danger,
+  },
+  errorClose: {
+    padding: 4,
   },
   tabBar: {
     flexDirection: 'row',
