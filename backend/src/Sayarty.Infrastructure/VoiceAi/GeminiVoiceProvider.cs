@@ -8,7 +8,7 @@ namespace Sayarty.Infrastructure.VoiceAi;
 /// Server-side Gemini Multimodal Audio adapter implementing IMultimodalVoiceProvider.
 /// API key stays strictly on the server (Env / Azure Key Vault) — NEVER inside the mobile app!
 /// </summary>
-public sealed class GeminiVoiceProvider(HttpClient httpClient, string? apiKey, string model = "gemini-flash-latest")
+public sealed class GeminiVoiceProvider(IHttpClientFactory httpClientFactory, string? apiKey, string model = "gemini-flash-latest")
     : IMultimodalVoiceProvider
 {
     private const string IraqiCarTranscriptionInstruction =
@@ -57,33 +57,54 @@ public sealed class GeminiVoiceProvider(HttpClient httpClient, string? apiKey, s
             }
         };
 
-        using var response = await httpClient.PostAsJsonAsync(url, payload, ct);
-        if (!response.IsSuccessStatusCode)
+        HttpResponseMessage? response = null;
+        for (int attempt = 1; attempt <= 2; attempt++)
         {
-            string errBody = await response.Content.ReadAsStringAsync(ct);
-            string snippet = errBody.Length > 260 ? errBody[..260] : errBody;
-            throw new HttpRequestException($"Gemini STT ({model}) returned {(int)response.StatusCode}: {snippet}");
-        }
-
-        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var candidates = doc.RootElement.GetProperty("candidates");
-        if (candidates.GetArrayLength() == 0)
-            return string.Empty;
-
-        var parts = candidates[0].GetProperty("content").GetProperty("parts");
-        var chunks = new List<string>();
-        foreach (var part in parts.EnumerateArray())
-        {
-            if (part.TryGetProperty("thought", out var thoughtProp) && thoughtProp.ValueKind == JsonValueKind.True)
-                continue;
-            if (part.TryGetProperty("text", out var tProp))
+            try
             {
-                var piece = tProp.GetString();
-                if (!string.IsNullOrWhiteSpace(piece))
-                    chunks.Add(piece);
+                var httpClient = httpClientFactory.CreateClient("GeminiApi");
+                response = await httpClient.PostAsJsonAsync(url, payload, ct);
+                break;
+            }
+            catch (HttpRequestException) when (attempt == 1)
+            {
+                await Task.Delay(250, ct);
+            }
+            catch (IOException) when (attempt == 1)
+            {
+                await Task.Delay(250, ct);
             }
         }
 
-        return string.Join(' ', chunks).Replace("\r", " ").Replace("\n", " ").Trim();
+        using (response!)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                string errBody = await response.Content.ReadAsStringAsync(ct);
+                string snippet = errBody.Length > 260 ? errBody[..260] : errBody;
+                throw new HttpRequestException($"Gemini STT ({model}) returned {(int)response.StatusCode}: {snippet}");
+            }
+
+            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var candidates = doc.RootElement.GetProperty("candidates");
+            if (candidates.GetArrayLength() == 0)
+                return string.Empty;
+
+            var parts = candidates[0].GetProperty("content").GetProperty("parts");
+            var chunks = new List<string>();
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.TryGetProperty("thought", out var thoughtProp) && thoughtProp.ValueKind == JsonValueKind.True)
+                    continue;
+                if (part.TryGetProperty("text", out var tProp))
+                {
+                    var piece = tProp.GetString();
+                    if (!string.IsNullOrWhiteSpace(piece))
+                        chunks.Add(piece);
+                }
+            }
+
+            return string.Join(' ', chunks).Replace("\r", " ").Replace("\n", " ").Trim();
+        }
     }
 }

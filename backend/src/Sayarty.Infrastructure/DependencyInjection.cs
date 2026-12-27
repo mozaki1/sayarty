@@ -14,6 +14,14 @@ public static class DependencyInjection
         IConfiguration configuration)
     {
         services.AddHttpClient();
+        services.AddHttpClient("GeminiApi", client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(30);
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            PooledConnectionIdleTimeout = TimeSpan.FromSeconds(45),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+        });
 
         // Ontology & Persistence adapters (swappable to PostgreSQL/pgvector & Redis in production)
         services.AddSingleton<IIraqiOntologyProvider, DefaultIraqiAutomotiveOntologyProvider>();
@@ -21,28 +29,29 @@ public static class DependencyInjection
         services.AddSingleton<IVoiceSessionStore, InMemoryVoiceSessionStore>();
         services.AddSingleton<IFlywheelLogger, InMemoryFlywheelLogger>();
 
-        // Server-side Audio AI adapters (STT + Iraqi Neural TTS)
+        // Server-side Audio AI adapters (STT + Iraqi Brain + Iraqi Neural TTS)
+        // Always inject IHttpClientFactory (never a single long-lived HttpClient!) to avoid stale sockets after idle/sleep.
         services.AddSingleton<IMultimodalVoiceProvider>(sp =>
         {
-            var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
             var apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
                 ?? configuration["VoiceAi:GeminiApiKey"];
             var model = configuration["VoiceAi:Model"] ?? "gemini-flash-latest";
-            return new GeminiVoiceProvider(httpClient, apiKey, model);
+            return new GeminiVoiceProvider(factory, apiKey, model);
         });
 
         services.AddSingleton<IIraqiConversationBrain>(sp =>
         {
-            var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
             var apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
                 ?? configuration["VoiceAi:GeminiApiKey"];
             var model = configuration["VoiceAi:BrainModel"] ?? configuration["VoiceAi:Model"] ?? "gemini-flash-latest";
-            return new GeminiIraqiBrain(httpClient, apiKey, model);
+            return new GeminiIraqiBrain(factory, apiKey, model);
         });
 
         services.AddSingleton<IIraqiVoiceSynthesizer>(sp =>
         {
-            var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var factory = sp.GetRequiredService<IHttpClientFactory>();
             var geminiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
                 ?? configuration["VoiceAi:GeminiApiKey"];
 
@@ -51,9 +60,10 @@ public static class DependencyInjection
             {
                 var ttsModel = configuration["VoiceAi:TtsModel"] ?? "gemini-3.8-flash-tts";
                 var ttsVoice = configuration["VoiceAi:GeminiVoiceName"] ?? "Charon";
-                return new GeminiIraqiTtsProvider(httpClient, geminiKey, ttsModel, ttsVoice);
+                return new GeminiIraqiTtsProvider(factory, geminiKey, ttsModel, ttsVoice);
             }
 
+            var httpClient = factory.CreateClient();
             var speechKey = Environment.GetEnvironmentVariable("AZURE_SPEECH_KEY")
                 ?? configuration["VoiceAi:AzureSpeechKey"];
             var speechRegion = Environment.GetEnvironmentVariable("AZURE_SPEECH_REGION")

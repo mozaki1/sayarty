@@ -16,7 +16,7 @@ namespace Sayarty.Infrastructure.VoiceAi;
 /// API key stays strictly on the server — NEVER inside the mobile app!
 /// </summary>
 public sealed class GeminiIraqiBrain(
-    HttpClient httpClient,
+    IHttpClientFactory httpClientFactory,
     string? apiKey,
     string model = "gemini-flash-latest") : IIraqiConversationBrain
 {
@@ -59,32 +59,54 @@ public sealed class GeminiIraqiBrain(
                 }
             };
 
-            using var response = await httpClient.PostAsJsonAsync(url, payload, ct);
-            if (!response.IsSuccessStatusCode) return null;
-
-            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-            var candidates = doc.RootElement.GetProperty("candidates");
-            if (candidates.GetArrayLength() == 0) return null;
-
-            var parts = candidates[0].GetProperty("content").GetProperty("parts");
-            var sb = new StringBuilder();
-            foreach (var part in parts.EnumerateArray())
+            HttpResponseMessage? response = null;
+            for (int attempt = 1; attempt <= 2; attempt++)
             {
-                if (part.TryGetProperty("thought", out var th) && th.ValueKind == JsonValueKind.True) continue;
-                if (part.TryGetProperty("text", out var tProp)) sb.Append(tProp.GetString());
+                try
+                {
+                    var httpClient = httpClientFactory.CreateClient("GeminiApi");
+                    response = await httpClient.PostAsJsonAsync(url, payload, ct);
+                    break;
+                }
+                catch (HttpRequestException) when (attempt == 1)
+                {
+                    await Task.Delay(250, ct);
+                }
+                catch (IOException) when (attempt == 1)
+                {
+                    await Task.Delay(250, ct);
+                }
             }
 
-            string rawJson = sb.ToString().Trim();
-            if (rawJson.StartsWith("```", StringComparison.Ordinal))
+            if (response is null) return null;
+            using (response)
             {
-                int firstBrace = rawJson.IndexOf('{');
-                int lastBrace = rawJson.LastIndexOf('}');
-                if (firstBrace >= 0 && lastBrace > firstBrace)
-                    rawJson = rawJson[firstBrace..(lastBrace + 1)];
-            }
+                if (!response.IsSuccessStatusCode) return null;
 
-            if (string.IsNullOrWhiteSpace(rawJson)) return null;
-            return JsonSerializer.Deserialize<BrainDecision>(rawJson, JsonOpts);
+                using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+                var candidates = doc.RootElement.GetProperty("candidates");
+                if (candidates.GetArrayLength() == 0) return null;
+
+                var parts = candidates[0].GetProperty("content").GetProperty("parts");
+                var sb = new StringBuilder();
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (part.TryGetProperty("thought", out var th) && th.ValueKind == JsonValueKind.True) continue;
+                    if (part.TryGetProperty("text", out var tProp)) sb.Append(tProp.GetString());
+                }
+
+                string rawJson = sb.ToString().Trim();
+                if (rawJson.StartsWith("```", StringComparison.Ordinal))
+                {
+                    int firstBrace = rawJson.IndexOf('{');
+                    int lastBrace = rawJson.LastIndexOf('}');
+                    if (firstBrace >= 0 && lastBrace > firstBrace)
+                        rawJson = rawJson[firstBrace..(lastBrace + 1)];
+                }
+
+                if (string.IsNullOrWhiteSpace(rawJson)) return null;
+                return JsonSerializer.Deserialize<BrainDecision>(rawJson, JsonOpts);
+            }
         }
         catch
         {

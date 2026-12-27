@@ -13,7 +13,7 @@ namespace Sayarty.Infrastructure.VoiceAi;
 /// API key stays strictly on the server (.NET User Secrets / Azure Key Vault).
 /// </summary>
 public sealed partial class GeminiIraqiTtsProvider(
-    HttpClient httpClient,
+    IHttpClientFactory httpClientFactory,
     string? apiKey,
     string model = "gemini-3.8-flash-tts",
     string voiceName = "Charon") : IIraqiVoiceSynthesizer
@@ -53,31 +53,53 @@ public sealed partial class GeminiIraqiTtsProvider(
             }
         };
 
-        using var response = await httpClient.PostAsJsonAsync(url, payload, ct);
-        if (!response.IsSuccessStatusCode) return null;
-
-        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var parts = doc.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts");
-        foreach (var part in parts.EnumerateArray())
+        HttpResponseMessage? response = null;
+        for (int attempt = 1; attempt <= 2; attempt++)
         {
-            if (!part.TryGetProperty("inlineData", out var inlineData)) continue;
-
-            string mime = inlineData.GetProperty("mimeType").GetString() ?? "audio/wav";
-            string rawBase64 = inlineData.GetProperty("data").GetString() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(rawBase64)) continue;
-
-            if (mime.StartsWith("audio/L16", StringComparison.OrdinalIgnoreCase) ||
-                mime.Contains("pcm", StringComparison.OrdinalIgnoreCase))
+            try
             {
-                byte[] pcmBytes = Convert.FromBase64String(rawBase64);
-                byte[] wavBytes = WrapPcm16MonoAsWav(pcmBytes, sampleRate: 24000);
-                return new SynthesizedAudio(Convert.ToBase64String(wavBytes), "audio/wav", "Gemini Iraqi (Baghdadi)");
+                var httpClient = httpClientFactory.CreateClient("GeminiApi");
+                response = await httpClient.PostAsJsonAsync(url, payload, ct);
+                break;
             }
-
-            return new SynthesizedAudio(rawBase64, mime, "Gemini Iraqi (Baghdadi)");
+            catch (HttpRequestException) when (attempt == 1)
+            {
+                await Task.Delay(250, ct);
+            }
+            catch (IOException) when (attempt == 1)
+            {
+                await Task.Delay(250, ct);
+            }
         }
 
-        return null;
+        if (response is null) return null;
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode) return null;
+
+            using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            var parts = doc.RootElement.GetProperty("candidates")[0].GetProperty("content").GetProperty("parts");
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (!part.TryGetProperty("inlineData", out var inlineData)) continue;
+
+                string mime = inlineData.GetProperty("mimeType").GetString() ?? "audio/wav";
+                string rawBase64 = inlineData.GetProperty("data").GetString() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(rawBase64)) continue;
+
+                if (mime.StartsWith("audio/L16", StringComparison.OrdinalIgnoreCase) ||
+                    mime.Contains("pcm", StringComparison.OrdinalIgnoreCase))
+                {
+                    byte[] pcmBytes = Convert.FromBase64String(rawBase64);
+                    byte[] wavBytes = WrapPcm16MonoAsWav(pcmBytes, sampleRate: 24000);
+                    return new SynthesizedAudio(Convert.ToBase64String(wavBytes), "audio/wav", "Gemini Iraqi (Baghdadi)");
+                }
+
+                return new SynthesizedAudio(rawBase64, mime, "Gemini Iraqi (Baghdadi)");
+            }
+
+            return null;
+        }
     }
 
     private static string PrepareBaghdadiScript(string input)
