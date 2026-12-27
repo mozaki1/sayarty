@@ -21,24 +21,76 @@ export function ConversationThread({
   liveTranscript,
   isListening = false,
   isProcessing = false,
-  compact = false,
   onReplayTurn,
   onClearConversation,
 }: Props) {
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
-  const [expanded, setExpanded] = useState(!compact);
+  const [showHistory, setShowHistory] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
   const hasLiveUserBubble = isListening || isProcessing;
-  const visibleTurns = !compact || expanded ? turns : turns.slice(-2);
-  const hiddenCount = turns.length - visibleTurns.length;
+  // Always display the latest exchange (latest You + Sayarty) cleanly without clipping;
+  // earlier turns stay 1 tap away so you NEVER get stuck viewing Turn 1!
+  const visibleTurns = showHistory ? turns : turns.slice(-2);
+  const earlierTurnPairs = Math.max(0, Math.floor((turns.length - 2) / 2));
+
+  function scrollToLatest() {
+    if (!showHistory) return;
+    requestAnimationFrame(() => {
+      scrollRef.current?.scrollToEnd({ animated: false });
+    });
+  }
 
   useEffect(() => {
-    scrollRef.current?.scrollToEnd({ animated: true });
-  }, [turns.length, liveTranscript, isListening, isProcessing]);
+    scrollToLatest();
+  }, [turns.length, showHistory, liveTranscript, isListening, isProcessing]);
 
   if (turns.length === 0 && !hasLiveUserBubble) {
     return null;
+  }
+
+  function renderBubble(turn: ConversationTurn) {
+    const isUser = turn.role === 'user';
+    return (
+      <View
+        key={turn.id}
+        style={[styles.bubbleRow, isUser ? styles.bubbleRowUser : styles.bubbleRowAssistant]}
+      >
+        <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
+          <View style={styles.bubbleMeta}>
+            <Text style={[styles.senderLabel, isUser ? styles.senderUser : styles.senderAssistant]}>
+              {isUser ? t('أنت', 'You') : t('سيارتي', 'Sayarty')}
+            </Text>
+            {!isUser && typeof turn.matchCount === 'number' && (
+              <Text style={styles.matchTag}>
+                {turn.matchCount === 1
+                  ? t('سيارة واحدة', '1 car')
+                  : t(`${turn.matchCount} سيارات`, `${turn.matchCount} cars`)}
+              </Text>
+            )}
+          </View>
+
+          <Text
+            style={[
+              styles.bubbleText,
+              isUser ? styles.userBubbleText : styles.assistantBubbleText,
+              { textAlign: lang === 'ar' ? 'right' : 'left' },
+            ]}
+          >
+            {isUser ? turn.textAr : lang === 'ar' ? turn.textAr : turn.textEn || turn.textAr}
+          </Text>
+
+          {!isUser && (
+            <View style={styles.replyFooter}>
+              <Pressable onPress={() => onReplayTurn(turn)} style={styles.replayBtn}>
+                <Ionicons name="volume-high" size={14} color={colors.primary} />
+                <Text style={styles.replayText}>{t('اسمع بالعراقي', 'Replay Iraqi')}</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      </View>
+    );
   }
 
   return (
@@ -57,99 +109,67 @@ export function ConversationThread({
         </View>
 
         <View style={styles.headerActions}>
-          {compact && hiddenCount > 0 && (
-            <Pressable onPress={() => setExpanded(true)} style={styles.linkBtn}>
+          {earlierTurnPairs > 0 && (
+            <Pressable onPress={() => setShowHistory((prev) => !prev)} style={styles.linkBtn}>
               <Text style={styles.linkText}>
-                {t(`عرض الكل (+${hiddenCount})`, `Show all (+${hiddenCount})`)}
+                {showHistory
+                  ? t('الأحدث فقط', 'Latest only')
+                  : t(`السابق (+${earlierTurnPairs})`, `History (+${earlierTurnPairs})`)}
               </Text>
             </Pressable>
           )}
-          {compact && expanded && turns.length > 2 && (
-            <Pressable onPress={() => setExpanded(false)} style={styles.linkBtn}>
-              <Text style={styles.linkText}>{t('تصغير', 'Compact')}</Text>
-            </Pressable>
-          )}
           {onClearConversation && turns.length > 0 && (
-            <Pressable onPress={onClearConversation} style={styles.linkBtn}>
+            <Pressable
+              onPress={() => {
+                setShowHistory(false);
+                onClearConversation();
+              }}
+              style={styles.linkBtn}
+            >
               <Text style={styles.clearText}>{t('جديدة', 'New')}</Text>
             </Pressable>
           )}
         </View>
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        style={[styles.scrollArea, compact && !expanded ? styles.scrollCompact : styles.scrollExpanded]}
-        contentContainerStyle={styles.messagesList}
-        nestedScrollEnabled
-      >
-        {visibleTurns.map((turn) => {
-          const isUser = turn.role === 'user';
-          return (
-            <View
-              key={turn.id}
-              style={[styles.bubbleRow, isUser ? styles.bubbleRowUser : styles.bubbleRowAssistant]}
-            >
-              <View style={[styles.bubble, isUser ? styles.userBubble : styles.assistantBubble]}>
-                <View style={styles.bubbleMeta}>
-                  <Text style={[styles.senderLabel, isUser ? styles.senderUser : styles.senderAssistant]}>
-                    {isUser ? t('أنت', 'You') : t('سيارتي', 'Sayarty')}
-                  </Text>
-                  {!isUser && typeof turn.matchCount === 'number' && (
-                    <Text style={styles.matchTag}>
-                      {turn.matchCount === 1
-                        ? t('سيارة واحدة', '1 car')
-                        : t(`${turn.matchCount} سيارات`, `${turn.matchCount} cars`)}
-                    </Text>
-                  )}
-                </View>
-
-                <Text
-                  style={[
-                    styles.bubbleText,
-                    isUser ? styles.userBubbleText : styles.assistantBubbleText,
-                    { textAlign: lang === 'ar' ? 'right' : 'left' },
-                  ]}
-                >
-                  {isUser ? turn.textAr : lang === 'ar' ? turn.textAr : turn.textEn || turn.textAr}
-                </Text>
-
-                {!isUser && (
-                  <View style={styles.replyFooter}>
-                    <Pressable onPress={() => onReplayTurn(turn)} style={styles.replayBtn}>
-                      <Ionicons name="volume-high" size={14} color={colors.primary} />
-                      <Text style={styles.replayText}>{t('اسمع بالعراقي', 'Replay Iraqi')}</Text>
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            </View>
-          );
-        })}
-
-        {/* Live bubble while user is actively speaking or waiting on Gemini */}
-        {hasLiveUserBubble && (
-          <View style={[styles.bubbleRow, styles.bubbleRowUser]}>
-            <View style={[styles.bubble, styles.liveBubble]}>
-              <View style={styles.bubbleMeta}>
-                <View style={styles.liveDot} />
-                <Text style={styles.liveSender}>
-                  {isListening
-                    ? t('أنت تتكلم الآن...', 'Listening to you...')
-                    : t('جاري فهم كلامك والرد بالعراقي...', 'Understanding & replying in Iraqi...')}
-                </Text>
-              </View>
-              <Text style={[styles.bubbleText, styles.userBubbleText, { textAlign: lang === 'ar' ? 'right' : 'left' }]}>
-                {liveTranscript?.trim()
-                  ? `«${liveTranscript.trim()}»`
-                  : isListening
-                    ? t('احچي بالعراقي... كلامك راح يظهر هنا', 'Speak in Iraqi... your words appear here')
-                    : t('جاري تحليل صوتك بالمحرك العراقي...', 'Processing your Iraqi voice...')}
+      {/* Active live speaking / processing bubble is ALWAYS pinned at top — never hidden below old messages! */}
+      {hasLiveUserBubble && (
+        <View style={[styles.bubbleRow, styles.bubbleRowUser]}>
+          <View style={[styles.bubble, styles.liveBubble]}>
+            <View style={styles.bubbleMeta}>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveSender}>
+                {isListening
+                  ? t('أنت تتكلم الآن...', 'Listening to you...')
+                  : t('جاري فهم كلامك والرد بالعراقي...', 'Understanding & replying in Iraqi...')}
               </Text>
             </View>
+            <Text style={[styles.bubbleText, styles.userBubbleText, { textAlign: lang === 'ar' ? 'right' : 'left' }]}>
+              {liveTranscript?.trim()
+                ? `«${liveTranscript.trim()}»`
+                : isListening
+                  ? t('احچي بالعراقي... كلامك راح يظهر هنا', 'Speak in Iraqi... your words appear here')
+                  : t('جاري تفريغ صوتك بالمحرك العراقي...', 'Transcribing your Iraqi voice...')}
+            </Text>
           </View>
-        )}
-      </ScrollView>
+        </View>
+      )}
+
+      {showHistory ? (
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scrollExpanded}
+          contentContainerStyle={styles.messagesList}
+          onContentSizeChange={scrollToLatest}
+          nestedScrollEnabled
+        >
+          {visibleTurns.map(renderBubble)}
+        </ScrollView>
+      ) : (
+        <View style={[styles.messagesList, hasLiveUserBubble && styles.dimmedPrevious]}>
+          {visibleTurns.map(renderBubble)}
+        </View>
+      )}
     </View>
   );
 }
@@ -210,18 +230,16 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textMuted,
   },
-  scrollArea: {
-    width: '100%',
-  },
-  scrollCompact: {
-    maxHeight: 195,
-  },
   scrollExpanded: {
-    maxHeight: 300,
+    width: '100%',
+    maxHeight: 280,
   },
   messagesList: {
     gap: 8,
     paddingVertical: 2,
+  },
+  dimmedPrevious: {
+    opacity: 0.45,
   },
   bubbleRow: {
     width: '100%',
@@ -234,7 +252,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   bubble: {
-    maxWidth: '90%',
+    maxWidth: '92%',
     borderRadius: 14,
     paddingHorizontal: 11,
     paddingVertical: 8,

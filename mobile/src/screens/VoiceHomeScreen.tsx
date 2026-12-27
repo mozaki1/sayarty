@@ -163,6 +163,7 @@ export function VoiceHomeScreen({
     unlockWebAudio();
     const trimmed = typedQuery.trim();
     if (!trimmed || loading) return;
+    setTypedQuery('');
     await onVoiceSearch({ transcriptText: trimmed, previewText: trimmed });
   }
 
