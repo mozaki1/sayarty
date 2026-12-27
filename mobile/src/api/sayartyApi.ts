@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import {
   PublishListingRequest,
   RankedCarDto,
@@ -13,10 +14,23 @@ import {
  * Set EXPO_PUBLIC_API_URL in .env (e.g. your Azure Container Apps HTTPS URL for Abu Zainab).
  */
 const DEFAULT_API_URL = 'http://localhost:5281';
+const PRIVATE_LAN_HTTP_REGEX = /^http:\/\/(192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/i;
 
 export function getApiBaseUrl(): string {
   const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
-  return (configured && configured.length > 0 ? configured : DEFAULT_API_URL).replace(/\/+$/, '');
+  const resolved = (configured && configured.length > 0 ? configured : DEFAULT_API_URL).replace(/\/+$/, '');
+
+  // When previewing on local Chrome (http://localhost:8081), never break if laptop Wi-Fi DHCP IP changes!
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    PRIVATE_LAN_HTTP_REGEX.test(resolved)
+  ) {
+    return DEFAULT_API_URL;
+  }
+
+  return resolved;
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
