@@ -31,6 +31,15 @@ public static class DependencyInjection
             return new GeminiVoiceProvider(httpClient, apiKey, model);
         });
 
+        services.AddSingleton<IIraqiConversationBrain>(sp =>
+        {
+            var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
+                ?? configuration["VoiceAi:GeminiApiKey"];
+            var model = configuration["VoiceAi:BrainModel"] ?? configuration["VoiceAi:Model"] ?? "gemini-flash-latest";
+            return new GeminiIraqiBrain(httpClient, apiKey, model);
+        });
+
         services.AddSingleton<IIraqiVoiceSynthesizer>(sp =>
         {
             var httpClient = sp.GetRequiredService<IHttpClientFactory>().CreateClient();

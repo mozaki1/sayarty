@@ -68,6 +68,8 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
         if (q.AcceptsTradeIn == true) { ar.Add("تقبل مراوس"); en.Add("Trade-In"); }
         if (q.PreferFuelEfficient) { ar.Add("اقتصادية بالبنزين"); en.Add("Fuel-Efficient"); }
         if (q.PreferFamilyFriendly) { ar.Add("عائلية"); en.Add("Family"); }
+        if (q.PreferPerformance) { ar.Add("شلعة وسرعة (أداء قوي)"); en.Add("High Performance"); }
+        if (q.ListAllCars) { ar.Add("قائمة كل السيارات النظيفة"); en.Add("Full Clean List"); }
         if (q.RefineCheaper) { ar.Add("الأرخص أولاً"); en.Add("Cheapest First"); }
         if (q.RefineNewer) { ar.Add("الأحدث أولاً"); en.Add("Newest First"); }
 
@@ -146,6 +148,24 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
         return null;
     }
 
+    public (string ReplyAr, string ReplyEn)? TryComposeSocialReply(string transcript)
+    {
+        if (string.IsNullOrWhiteSpace(transcript)) return null;
+        var norm = ArabicTextNormalizer.Normalize(transcript);
+
+        if (ContainsAny(norm, [
+            "يعطيك الف عافيه", "يعطيك العافيه", "الله يعافيك", "مشكور", "شكرا", "تسلم",
+            "عاشت ايدك", "رحم الله والديك", "الله يحفظك", "ممتاز يعطيك", "كافي شكرا", "مع السلامه", "في امان الله", "thanks", "thank you"
+        ]))
+        {
+            return (
+                "الله يعافيك خويه وتدلل بأي وقت! إذا احتجت أي سيارة ثانية أو سؤال بس اضغط المايك وأنا حاضر بالخدمة.",
+                "You're very welcome! Tap the mic anytime whenever you need another car.");
+        }
+
+        return null;
+    }
+
     public (string ReplyAr, string ReplyEn) ComposeSpokenReply(RankerOutcome outcome, ParsedIraqiQuery q, bool isFollowUp = false)
     {
         var top = outcome.Cars.FirstOrDefault();
@@ -174,6 +194,20 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
             : top.DealBadgeKey == "loqta"
                 ? "وهاي لقطة أقل من السوق"
                 : "وسعرها كلش عادل";
+
+        if (q.ListAllCars)
+        {
+            string listAr = $"تدلل خويه! هاي قائمة بكل السيارات النظيفة المتوفرة عدنا اليوم، {count} سيارة منوعة، أول وحدة {top.MakeAr} {spokenModel} موديل {top.Year} بسعر {top.PriceIraqiAr}. كولّي يا نوع أو ميزانية ببالك وأصفّيلك إياها فوراً.";
+            string listEn = $"Here's our full list of {count} clean cars available today, starting with the {top.Year} {top.MakeEn} {top.ModelEn} at ${top.PriceUsd:N0}.";
+            return (listAr, listEn);
+        }
+
+        if (q.PreferPerformance && !isFollowUp)
+        {
+            string perfAr = $"تدلل خويه! طلعتلك {count} سيارات نظيفة وشلعتها وسرعتها توب، أول وحدة {top.MakeAr} {spokenModel} موديل {top.Year} محرك {top.EngineAr} بسعر {top.PriceIraqiAr}، {dealSpoken}.";
+            string perfEn = $"Found {count} high-performance clean cars, led by the {top.Year} {top.MakeEn} {top.ModelEn} ({top.EngineEn}) at ${top.PriceUsd:N0}.";
+            return (perfAr, perfEn);
+        }
 
         if (isFollowUp)
         {

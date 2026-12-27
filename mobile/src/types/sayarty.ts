@@ -85,6 +85,7 @@ export interface VoiceSearchResponse {
   relaxedReasonAr?: string | null;
   relaxedReasonEn?: string | null;
   cars: RankedCarDto[];
+  shouldAutoListen?: boolean;
 }
 
 export interface VoiceListingDraftRequest {

@@ -37,9 +37,10 @@ public class SayartyCleanArchitectureTests
         var flywheel = new InMemoryFlywheelLogger();
         var provider = voiceProvider ?? new StubVoiceProvider("أكو توسان 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين ونص؟");
         var tts = new StubVoiceSynthesizer();
+        var brain = new StubConversationBrain();
 
         return (
-            new VoiceSearchUseCase(provider, tts, parser, repo, sessions, ranker, composer, flywheel),
+            new VoiceSearchUseCase(provider, tts, brain, parser, repo, sessions, ranker, composer, flywheel),
             new VoiceListingUseCase(provider, extractor, _ontology, _cleanliness, _fairPrice, ranker, repo, flywheel),
             new CarCatalogQueryUseCase(repo, ranker, flywheel),
             new FlywheelQueryUseCase(flywheel)
@@ -256,6 +257,72 @@ public class SayartyCleanArchitectureTests
         Assert.Contains("ما فهمت التعديل", noise.SpokenReplyAr);
     }
 
+    [Fact]
+    public async Task ListAll_Request_Shows_All_Clean_Cars_Without_Error()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var res = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "طلع لي لسته بالسيارات إذا أمكن",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        Assert.True(res.ExactMatch);
+        Assert.Equal(20, res.Cars.Count); // 20 clean cars, excluding flooded IQ-CAR-021
+        Assert.DoesNotContain(res.Cars, c => c.Id == "IQ-CAR-021");
+    }
+
+    [Fact]
+    public async Task Affirmative_Yes_Executes_Sayartys_Previous_Cheaper_Offer()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var first = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "أكو توسان أو سبورتج 2021 بيضة، بدون صبغ، رقم بغداد، جوة شدتين ونص؟",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        Assert.Contains("تريد أرتبهن إلك من الأرخص", first.SpokenReplyAr);
+
+        var yes = await search.RefineAsync(new VoiceSearchRequest(
+            TranscriptText: "اي والله إي نعم",
+            AudioBase64: null, AudioMimeType: null, SessionId: first.SessionId));
+
+        Assert.True(yes.ExactMatch);
+        Assert.Contains("الأرخص", yes.SpokenReplyAr);
+        Assert.Equal("IQ-CAR-002", yes.Cars[0].Id); // Sportage $22,000 is cheaper than Tucson $23,500
+    }
+
+    [Fact]
+    public async Task Iraqi_Performance_Slang_Finds_Clean_V8_And_V6_Power_Cars()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var res = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "نضافه وشلعه وسرعه توب",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        Assert.True(res.ExactMatch);
+        Assert.NotEmpty(res.Cars);
+        Assert.Contains(res.Cars, c => c.Id is "IQ-CAR-014" or "IQ-CAR-011" or "IQ-CAR-003" or "IQ-CAR-012");
+    }
+
+    [Fact]
+    public async Task Polite_Iraqi_Thanks_Replies_Warmly_And_Stops_AutoListen()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var first = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "تويوتا لاندكروزر",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        var thanks = await search.RefineAsync(new VoiceSearchRequest(
+            TranscriptText: "ممتاز يعطيك الف عافيه",
+            AudioBase64: null, AudioMimeType: null, SessionId: first.SessionId));
+
+        Assert.False(thanks.ShouldAutoListen);
+        Assert.Contains("الله يعافيك", thanks.SpokenReplyAr);
+        Assert.Single(thanks.Cars);
+    }
+
     private sealed class StubVoiceProvider(string fakeTranscript) : IMultimodalVoiceProvider
     {
         public bool IsConfigured => true;
@@ -268,5 +335,19 @@ public class SayartyCleanArchitectureTests
         public bool IsConfigured => false;
         public Task<SynthesizedAudio?> SynthesizeIraqiAudioAsync(string iraqiText, CancellationToken ct = default)
             => Task.FromResult<SynthesizedAudio?>(null);
+    }
+
+    private sealed class StubConversationBrain : IIraqiConversationBrain
+    {
+        public bool IsConfigured => false;
+        public Task<BrainDecision?> UnderstandTurnAsync(
+            string userTranscriptAr,
+            bool isFollowUp,
+            ParsedIraqiQuery? activeQuery,
+            IReadOnlyList<ConversationHistoryTurn> recentHistory,
+            IReadOnlyList<RankedCarDto> currentCars,
+            IReadOnlyList<Domain.Entities.CarListing> catalog,
+            CancellationToken ct = default)
+            => Task.FromResult<BrainDecision?>(null);
     }
 }

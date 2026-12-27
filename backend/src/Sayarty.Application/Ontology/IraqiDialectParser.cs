@@ -54,7 +54,9 @@ public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) 
             AcceptsTradeIn = previous.AcceptsTradeIn,
             PreferFuelEfficient = previous.PreferFuelEfficient,
             PreferFamilyFriendly = previous.PreferFamilyFriendly,
+            PreferPerformance = previous.PreferPerformance,
             PreferLoqta = previous.PreferLoqta,
+            ListAllCars = previous.ListAllCars,
             RefineCheaper = previous.RefineCheaper,
             RefineNewer = previous.RefineNewer,
             MileageKm = previous.MileageKm
@@ -67,6 +69,7 @@ public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) 
             merged.ModelKeys.AddRange(delta.ModelKeys);
             merged.MakeKeys.Clear();
             merged.MakeKeys.AddRange(delta.MakeKeys);
+            merged.ListAllCars = false;
             merged.RefineCheaper = false;
             merged.RefineNewer = false;
         }
@@ -75,6 +78,7 @@ public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) 
             merged.ModelKeys.Clear();
             merged.MakeKeys.Clear();
             merged.MakeKeys.AddRange(delta.MakeKeys);
+            merged.ListAllCars = false;
             merged.RefineCheaper = false;
             merged.RefineNewer = false;
         }
@@ -92,7 +96,20 @@ public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) 
         if (delta.AcceptsTradeIn.HasValue) merged.AcceptsTradeIn = delta.AcceptsTradeIn;
         if (delta.PreferFuelEfficient) merged.PreferFuelEfficient = true;
         if (delta.PreferFamilyFriendly) merged.PreferFamilyFriendly = true;
+        if (delta.PreferPerformance) { merged.PreferPerformance = true; merged.ListAllCars = false; }
         if (delta.PreferLoqta) merged.PreferLoqta = true;
+        if (delta.ListAllCars)
+        {
+            merged.ModelKeys.Clear();
+            merged.MakeKeys.Clear();
+            merged.ColorKey = null;
+            merged.MinYear = null;
+            merged.MaxYear = null;
+            merged.MaxPriceUsd = null;
+            merged.MinPriceUsd = null;
+            merged.ListAllCars = true;
+            merged.RequireFloodFree = true;
+        }
         if (delta.MinPriceUsd.HasValue) merged.MinPriceUsd = delta.MinPriceUsd;
         if (delta.MaxPriceUsd.HasValue) merged.MaxPriceUsd = delta.MaxPriceUsd;
 
@@ -208,7 +225,7 @@ public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) 
             q.RequireCleanChassis = true;
         if (ContainsAny(norm, ["ايرباك سليم", "ايرباكات سليمه", "بدون ايرباك"]))
             q.RequireIntactAirbags = true;
-        if (ContainsAny(norm, ["مو غركانه", "مو غرقانه", "بدون غرك", "بدون غرق", "نظيفه", "مكفوله"]))
+        if (ContainsAny(norm, ["مو غركانه", "مو غرقانه", "بدون غرك", "بدون غرق", "نظيفه", "نظافه", "نضافه", "مكفوله"]))
             q.RequireFloodFree = true;
     }
 
@@ -221,8 +238,18 @@ public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) 
 
         if (ContainsAny(norm, ["مراوس", "مراوسه", "بدل", "trade"])) q.AcceptsTradeIn = true;
         if (ContainsAny(norm, ["عائليه", "عائله", "للعائله", "family"])) q.PreferFamilyFriendly = true;
-        if (ContainsAny(norm, ["اقتصاديه", "اقتصادي", "تصرف قليل", "قليل بنزين", "هايبرد", "هجين", "4 سلندر", "fuel"])) q.PreferFuelEfficient = true;
-        if (ContainsAny(norm, ["لقطه", "صيده", "سعر زين", "رخيصه", "deal"])) q.PreferLoqta = true;
+        if (ContainsAny(norm, ["اقتصاديه", "اقتصادي", "تصرف قليل", "قليل بنزين", "هايبرد", "هجين", "4 سلندر", "للدوام", "fuel"])) q.PreferFuelEfficient = true;
+        if (ContainsAny(norm, ["شلعه", "سرعه", "سريعه", "سياره سبورت", "سبورتيه", "رياضيه", "عزم", "قويه", "توب", "8 سلندر", "6 سلندر", "v8", "v6", "fast"]))
+        {
+            q.PreferPerformance = true;
+            q.RequireFloodFree ??= true;
+        }
+        if (ContainsAny(norm, ["لسته", "ليسته", "قائمه", "كل السيارات", "راويني السيارات", "شوفني السيارات", "طلع لي السيارات", "شنو عدكم", "شنو موجود", "list all", "show all"]))
+        {
+            q.ListAllCars = true;
+            q.RequireFloodFree ??= true;
+        }
+        if (ContainsAny(norm, ["لقطه", "لقطات", "صيده", "سعر زين", "رخيصه", "احسن صفقه", "deal"])) q.PreferLoqta = true;
         if (ContainsAny(norm, ["ارخص شويه", "ماكو ارخص", "ارخص منها", "ارخص وحده", "اقل سعر", "انزل بالسعر", "ارخص", "cheaper"])) q.RefineCheaper = true;
         if (ContainsAny(norm, ["احدث", "موديل اعلى", "موديل احدث", "newer"])) q.RefineNewer = true;
 

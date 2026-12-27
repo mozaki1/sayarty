@@ -24,7 +24,9 @@ public sealed class ParsedIraqiQuery
     public bool? AcceptsTradeIn { get; set; }
     public bool PreferFuelEfficient { get; set; }
     public bool PreferFamilyFriendly { get; set; }
+    public bool PreferPerformance { get; set; }
     public bool PreferLoqta { get; set; }
+    public bool ListAllCars { get; set; }
     public bool RefineCheaper { get; set; }
     public bool RefineNewer { get; set; }
     public int? MileageKm { get; set; }
@@ -51,7 +53,9 @@ public sealed class ParsedIraqiQuery
         AcceptsTradeIn = AcceptsTradeIn,
         PreferFuelEfficient = PreferFuelEfficient,
         PreferFamilyFriendly = PreferFamilyFriendly,
+        PreferPerformance = PreferPerformance,
         PreferLoqta = PreferLoqta,
+        ListAllCars = ListAllCars,
         RefineCheaper = RefineCheaper,
         RefineNewer = RefineNewer,
         MileageKm = MileageKm

@@ -57,11 +57,60 @@ public interface ISayartyRanker
     RankedCarDto MapToDto(CarListing car, double sayartyScore);
 }
 
+public sealed record ConversationHistoryTurn(string Role, string TextAr);
+
+public sealed record BrainDecision(
+    string Intent,
+    bool ResetPreviousFilters,
+    bool ShouldContinueListening,
+    List<string>? MakeKeys,
+    List<string>? ModelKeys,
+    int? MinYear,
+    int? MaxYear,
+    string? ColorKey,
+    string? BodyType,
+    int? MinPriceUsd,
+    int? MaxPriceUsd,
+    string? ImportSpec,
+    string? PlateCityKey,
+    bool? RequireZeroPaint,
+    bool? RequireFloodFree,
+    bool? IsNegotiable,
+    bool? AcceptsTradeIn,
+    bool? PreferFamilyFriendly,
+    bool? PreferFuelEfficient,
+    bool? PreferPerformance,
+    bool? PreferLoqta,
+    bool? RefineCheaper,
+    bool? RefineNewer,
+    List<string>? HighlightCarIds,
+    string? NaturalBaghdadiReplyAr,
+    string? NaturalReplyEn
+);
+
+/// <summary>
+/// Closed server-side Iraqi conversational understanding port (DIP).
+/// Grounded strictly in the real catalog & active session history — never exposes keys to mobile!
+/// </summary>
+public interface IIraqiConversationBrain
+{
+    bool IsConfigured { get; }
+    Task<BrainDecision?> UnderstandTurnAsync(
+        string userTranscriptAr,
+        bool isFollowUp,
+        ParsedIraqiQuery? activeQuery,
+        IReadOnlyList<ConversationHistoryTurn> recentHistory,
+        IReadOnlyList<RankedCarDto> currentCars,
+        IReadOnlyList<CarListing> catalog,
+        CancellationToken ct = default);
+}
+
 public interface IIraqiReplyComposer
 {
     (List<string> ChipsAr, List<string> ChipsEn) BuildUnderstoodChips(ParsedIraqiQuery query);
     (string ReplyAr, string ReplyEn) ComposeSpokenReply(RankerOutcome outcome, ParsedIraqiQuery query, bool isFollowUp = false);
     (string ReplyAr, string ReplyEn)? TryAnswerFollowUpQuestion(string followUpTranscript, IReadOnlyList<RankedCarDto> currentCars);
+    (string ReplyAr, string ReplyEn)? TryComposeSocialReply(string transcript);
 }
 
 public interface IVoiceListingExtractor
@@ -100,6 +149,8 @@ public interface IVoiceSessionStore
 {
     Task<ParsedIraqiQuery?> GetAsync(string sessionId, CancellationToken ct = default);
     Task SaveAsync(string sessionId, ParsedIraqiQuery query, CancellationToken ct = default);
+    Task<IReadOnlyList<ConversationHistoryTurn>> GetHistoryAsync(string sessionId, CancellationToken ct = default);
+    Task AppendHistoryAsync(string sessionId, string userTextAr, string assistantTextAr, CancellationToken ct = default);
 }
 
 public interface IFlywheelLogger

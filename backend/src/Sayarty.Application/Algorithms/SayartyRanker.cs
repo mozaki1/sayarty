@@ -83,6 +83,7 @@ public sealed class SayartyRanker(
         if (q.ModelKeys.Contains(c.ModelKey)) intent += 0.15;
         if (q.PreferFuelEfficient) intent += c.IsHybrid ? 0.15 : c.IsFuelEfficient ? 0.10 : -0.15;
         if (q.PreferFamilyFriendly) intent += c.IsFamilyFriendly ? 0.10 : -0.10;
+        if (q.PreferPerformance) intent += IsPerformanceCar(c) ? 0.18 : -0.12;
         if (q.PreferLoqta && c.DealBadge == DealBadge.Loqta) intent += 0.12;
         intent = Math.Clamp(intent, 0.0, 1.0);
 
@@ -171,10 +172,17 @@ public sealed class SayartyRanker(
             if (q.AcceptsTradeIn == true && !c.AcceptsTradeIn) return false;
             if (q.PreferFamilyFriendly && q.ModelKeys.Count == 0 && !c.IsFamilyFriendly) return false;
             if (q.PreferFuelEfficient && q.ModelKeys.Count == 0 && !c.IsFuelEfficient) return false;
+            if (q.PreferPerformance && q.ModelKeys.Count == 0 && !IsPerformanceCar(c)) return false;
 
             return true;
         });
     }
+
+    private static bool IsPerformanceCar(CarListing c) =>
+        c.EngineEn.Contains("V8", StringComparison.OrdinalIgnoreCase) ||
+        c.EngineEn.Contains("V6", StringComparison.OrdinalIgnoreCase) ||
+        (c.Trim?.Contains("GT", StringComparison.OrdinalIgnoreCase) ?? false) ||
+        c.ModelKey is "charger" or "challenger" or "300" or "tahoe" or "land_cruiser" or "patrol" or "grand_cherokee";
 
     private static bool HasAnyRecognizedIntent(ParsedIraqiQuery q) =>
         q.ModelKeys.Count > 0 ||
@@ -195,7 +203,9 @@ public sealed class SayartyRanker(
         q.AcceptsTradeIn == true ||
         q.PreferFuelEfficient ||
         q.PreferFamilyFriendly ||
+        q.PreferPerformance ||
         q.PreferLoqta ||
+        q.ListAllCars ||
         q.RefineCheaper ||
         q.RefineNewer;
 

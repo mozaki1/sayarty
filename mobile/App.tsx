@@ -149,7 +149,7 @@ export default function App() {
           res.spokenReplyAr,
           res.spokenAudioBase64,
           res.spokenAudioMimeType,
-          scheduleHandsFreeFollowUp
+          res.shouldAutoListen === false ? undefined : scheduleHandsFreeFollowUp
         );
         setVoiceEngineBadge(outcome);
       }
@@ -191,7 +191,7 @@ export default function App() {
           res.spokenReplyAr,
           res.spokenAudioBase64,
           res.spokenAudioMimeType,
-          scheduleHandsFreeFollowUp
+          res.shouldAutoListen === false ? undefined : scheduleHandsFreeFollowUp
         );
         setVoiceEngineBadge(outcome);
       }

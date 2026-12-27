@@ -59,7 +59,8 @@ public sealed record VoiceSearchResponse(
     bool ExactMatch,
     string? RelaxedReasonAr,
     string? RelaxedReasonEn,
-    List<RankedCarDto> Cars
+    List<RankedCarDto> Cars,
+    bool ShouldAutoListen = true
 );
 
 public sealed record VoiceListingDraftRequest(

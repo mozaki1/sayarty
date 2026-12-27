@@ -50,6 +50,7 @@ public sealed class InMemoryCarCatalogRepository(
 public sealed class InMemoryVoiceSessionStore : IVoiceSessionStore
 {
     private readonly ConcurrentDictionary<string, ParsedIraqiQuery> _sessions = new();
+    private readonly ConcurrentDictionary<string, List<ConversationHistoryTurn>> _histories = new();
 
     public Task<ParsedIraqiQuery?> GetAsync(string sessionId, CancellationToken ct = default)
     {
@@ -60,6 +61,35 @@ public sealed class InMemoryVoiceSessionStore : IVoiceSessionStore
     public Task SaveAsync(string sessionId, ParsedIraqiQuery query, CancellationToken ct = default)
     {
         _sessions[sessionId] = query;
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<ConversationHistoryTurn>> GetHistoryAsync(string sessionId, CancellationToken ct = default)
+    {
+        if (_histories.TryGetValue(sessionId, out var list))
+        {
+            lock (list)
+            {
+                return Task.FromResult<IReadOnlyList<ConversationHistoryTurn>>([.. list]);
+            }
+        }
+        return Task.FromResult<IReadOnlyList<ConversationHistoryTurn>>([]);
+    }
+
+    public Task AppendHistoryAsync(string sessionId, string userTextAr, string assistantTextAr, CancellationToken ct = default)
+    {
+        var list = _histories.GetOrAdd(sessionId, _ => []);
+        lock (list)
+        {
+            if (!string.IsNullOrWhiteSpace(userTextAr))
+                list.Add(new ConversationHistoryTurn("user", userTextAr));
+            if (!string.IsNullOrWhiteSpace(assistantTextAr))
+                list.Add(new ConversationHistoryTurn("assistant", assistantTextAr));
+
+            // Keep the most recent 10 turns (5 exchanges) in memory for focused conversational context
+            if (list.Count > 10)
+                list.RemoveRange(0, list.Count - 10);
+        }
         return Task.CompletedTask;
     }
 }
