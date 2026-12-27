@@ -8,6 +8,7 @@ interface Props {
   lang: AppLang;
   turns: ConversationTurn[];
   liveTranscript?: string | null;
+  recordingSeconds?: number;
   isListening?: boolean;
   isProcessing?: boolean;
   compact?: boolean;
@@ -19,6 +20,7 @@ export function ConversationThread({
   lang,
   turns,
   liveTranscript,
+  recordingSeconds,
   isListening = false,
   isProcessing = false,
   onReplayTurn,
@@ -140,7 +142,12 @@ export function ConversationThread({
               <View style={styles.liveDot} />
               <Text style={styles.liveSender}>
                 {isListening
-                  ? t('أنت تتكلم الآن...', 'Listening to you...')
+                  ? typeof recordingSeconds === 'number'
+                    ? t(
+                        `أنت تتكلم الآن... (0:${String(recordingSeconds).padStart(2, '0')})`,
+                        `Listening... (0:${String(recordingSeconds).padStart(2, '0')})`
+                      )
+                    : t('أنت تتكلم الآن...', 'Listening to you...')
                   : t('جاري فهم كلامك والرد بالعراقي...', 'Understanding & replying in Iraqi...')}
               </Text>
             </View>
@@ -148,8 +155,8 @@ export function ConversationThread({
               {liveTranscript?.trim()
                 ? `«${liveTranscript.trim()}»`
                 : isListening
-                  ? t('احچي بالعراقي... كلامك راح يظهر هنا', 'Speak in Iraqi... your words appear here')
-                  : t('جاري تفريغ صوتك بالمحرك العراقي...', 'Transcribing your Iraqi voice...')}
+                  ? t('جاري تسجيل صوتك بالعراقي... من تخلص اضغط إيقاف ⏹', 'Recording your Iraqi voice... tap Stop ⏹ when done')
+                  : t('جاري تفريغ صوتك بالعراقي بـ Gemini...', 'Transcribing your Iraqi voice with Gemini...')}
             </Text>
           </View>
         </View>

@@ -63,9 +63,19 @@ export function ResultsScreen({
     stopLiveCaption,
   } = useBrowserIraqiSpeech();
   const [liveCaption, setLiveCaption] = useState('');
+  const [recordingSec, setRecordingSec] = useState(0);
 
   const activeListening = isRecording || isWebListening;
   const useBrowserFallback = Platform.OS === 'web' && !serverVoiceAiReady && webSpeechSupported;
+
+  React.useEffect(() => {
+    if (!isRecording) {
+      setRecordingSec(0);
+      return;
+    }
+    const timer = setInterval(() => setRecordingSec((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [isRecording]);
 
   const cars = searchResult ? searchResult.cars : allCars;
   const chips = searchResult
@@ -104,9 +114,6 @@ export function ResultsScreen({
         Alert.alert(t('صلاحية المايكروفون', 'Mic Permission'), t('يرجى السماح بالمايكروفون.', 'Please allow mic access.'));
         return;
       }
-      if (ok && Platform.OS === 'web' && webSpeechSupported) {
-        startLiveCaption('ar-IQ', (partial) => setLiveCaption(partial));
-      }
       return;
     }
 
@@ -131,7 +138,8 @@ export function ResultsScreen({
           <ConversationThread
             lang={lang}
             turns={conversation}
-            liveTranscript={activeListening ? liveCaption : pendingSpeechPreview}
+            liveTranscript={activeListening ? (useBrowserFallback ? liveCaption : null) : pendingSpeechPreview}
+            recordingSeconds={isRecording ? recordingSec : undefined}
             isListening={activeListening}
             isProcessing={loading}
             compact

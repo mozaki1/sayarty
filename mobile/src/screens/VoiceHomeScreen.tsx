@@ -71,11 +71,21 @@ export function VoiceHomeScreen({
   const [typedQuery, setTypedQuery] = useState('');
   const [voiceLang, setVoiceLang] = useState<'ar-IQ' | 'en-US'>('ar-IQ');
   const [liveCaption, setLiveCaption] = useState('');
+  const [recordingSec, setRecordingSec] = useState(0);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
 
   const activeListening = isRecording || isWebListening;
   const useBrowserFallback = Platform.OS === 'web' && !serverVoiceAiReady && webSpeechSupported;
+
+  React.useEffect(() => {
+    if (!isRecording) {
+      setRecordingSec(0);
+      return;
+    }
+    const timer = setInterval(() => setRecordingSec((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [isRecording]);
 
   async function handleMicPress() {
     if (loading) return;
@@ -120,10 +130,6 @@ export function VoiceHomeScreen({
             Alert.alert(t('صلاحية المايكروفون', 'Microphone Permission'), msg);
           }
           return;
-        }
-        // Best-effort live Arabic caption bubble while MediaRecorder captures high-accuracy audio for Gemini
-        if (Platform.OS === 'web' && webSpeechSupported) {
-          startLiveCaption('ar-IQ', (partial) => setLiveCaption(partial));
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -230,7 +236,8 @@ export function VoiceHomeScreen({
       <ConversationThread
         lang={lang}
         turns={conversation}
-        liveTranscript={activeListening ? liveCaption : pendingSpeechPreview}
+        liveTranscript={activeListening ? (useBrowserFallback ? liveCaption : null) : pendingSpeechPreview}
+        recordingSeconds={isRecording ? recordingSec : undefined}
         isListening={activeListening}
         isProcessing={loading}
         onReplayTurn={onReplayTurn}
