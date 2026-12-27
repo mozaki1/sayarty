@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,6 +22,7 @@ interface Props {
   lang: AppLang;
   loading: boolean;
   serverVoiceAiReady: boolean;
+  handsFreeEnabled: boolean;
   conversation: ConversationTurn[];
   pendingSpeechPreview?: string | null;
   onVoiceSearch: (args: {
@@ -53,6 +54,7 @@ export function VoiceHomeScreen({
   lang,
   loading,
   serverVoiceAiReady,
+  handsFreeEnabled,
   conversation,
   pendingSpeechPreview,
   onVoiceSearch,
@@ -71,6 +73,7 @@ export function VoiceHomeScreen({
   const [typedQuery, setTypedQuery] = useState('');
   const [voiceLang, setVoiceLang] = useState<'ar-IQ' | 'en-US'>('ar-IQ');
   const [liveCaption, setLiveCaption] = useState('');
+  const liveCaptionRef = useRef('');
   const [recordingSec, setRecordingSec] = useState(0);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
@@ -78,7 +81,7 @@ export function VoiceHomeScreen({
   const activeListening = isRecording || isWebListening;
   const useBrowserFallback = Platform.OS === 'web' && !serverVoiceAiReady && webSpeechSupported;
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!isRecording) {
       setRecordingSec(0);
       return;
@@ -87,39 +90,59 @@ export function VoiceHomeScreen({
     return () => clearInterval(timer);
   }, [isRecording]);
 
+  function updateCaption(text: string) {
+    liveCaptionRef.current = text;
+    setLiveCaption(text);
+  }
+
   async function handleMicPress() {
     if (loading) return;
     stopIraqiSpeech();
     unlockWebAudio();
     setVoiceNote(null);
 
-    // Instant zero-key Iraqi Arabic (ar-IQ) mic on Chrome/Edge when GEMINI_API_KEY isn't set yet
     if (useBrowserFallback) {
       if (isWebListening) {
         stopWebSpeech();
         return;
       }
-      setLiveCaption('');
+      updateCaption('');
       startWebSpeech(
         voiceLang,
         (transcript) => {
           setTypedQuery(transcript);
-          setLiveCaption('');
+          updateCaption('');
           void onVoiceSearch({ transcriptText: transcript, previewText: transcript });
         },
         (errMsg) => {
-          setLiveCaption('');
+          updateCaption('');
           setVoiceNote(errMsg);
         },
-        (interim) => setLiveCaption(interim)
+        (interim) => updateCaption(interim)
       );
       return;
     }
 
     if (!isRecording) {
       try {
-        setLiveCaption('');
-        const ok = await startRecording();
+        updateCaption('');
+        const ok = await startRecording({
+          autoStopOnSilence: handsFreeEnabled,
+          silenceMs: 1500,
+          maxNoSpeechMs: 8000,
+          onAutoStop: (audio) => {
+            const preview = liveCaptionRef.current.trim() || undefined;
+            stopLiveCaption();
+            updateCaption('');
+            if (audio) {
+              void onVoiceSearch({
+                audioBase64: audio.base64,
+                audioMimeType: audio.mimeType,
+                previewText: preview,
+              });
+            }
+          },
+        });
         if (!ok) {
           const msg = t(
             'يرجى السماح بالمايكروفون للبحث بصوتك بالعراقي.',
@@ -131,6 +154,10 @@ export function VoiceHomeScreen({
           }
           return;
         }
+        // Arabic-only live caption while recording (strictly drops any English fallback gibberish!)
+        if (Platform.OS === 'web' && webSpeechSupported) {
+          startLiveCaption((partial) => updateCaption(partial));
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setVoiceNote(msg);
@@ -139,11 +166,11 @@ export function VoiceHomeScreen({
       return;
     }
 
-    const previewSnapshot = liveCaption.trim() || undefined;
+    const previewSnapshot = liveCaptionRef.current.trim() || undefined;
     stopLiveCaption();
     try {
       const audio = await stopAndEncodeBase64();
-      setLiveCaption('');
+      updateCaption('');
       if (audio) {
         await onVoiceSearch({
           audioBase64: audio.base64,
@@ -153,13 +180,13 @@ export function VoiceHomeScreen({
       } else {
         setVoiceNote(
           t(
-            'ما تم التقاط صوت — اضغط المايك واحچي ثانية أو ثانيتين ثم اضغط إيقاف.',
-            'No audio captured — tap Mic, speak 1–2s, then tap Stop.'
+            'ما تم التقاط صوت — اضغط المايك واحچي بالعراقي.',
+            'No audio captured — tap Mic and speak in Iraqi.'
           )
         );
       }
     } catch (err) {
-      setLiveCaption('');
+      updateCaption('');
       const msg = err instanceof Error ? err.message : String(err);
       setVoiceNote(msg);
       if (Platform.OS !== 'web') Alert.alert(t('خطأ بالصوت', 'Voice Error'), msg);
@@ -209,13 +236,11 @@ export function VoiceHomeScreen({
         {loading
           ? t('جاري البحث والرد بصوت عراقي...', 'Searching & preparing Iraqi voice reply...')
           : activeListening
-            ? useBrowserFallback
-              ? t('أسمعك الآن... احچي بالعراقي!', 'Listening now... speak in Iraqi!')
+            ? handsFreeEnabled
+              ? t('أسمعك الآن... احچي بالعراقي ومن تسكت يرسل تلقائياً!', 'Listening... speak in Iraqi — auto-sends when you pause!')
               : t('جاري التسجيل... احچي بالعراقي وبعدها اضغط إيقاف ⏹', 'Recording... speak in Iraqi, then tap Stop ⏹')
-            : useBrowserFallback
-              ? voiceLang === 'ar-IQ'
-                ? t('المايك مضبوط على العراقي (ar-IQ) — اضغط واحچي!', 'Mic set to Iraqi Arabic (ar-IQ) — tap & speak!')
-                : t('المايك مضبوط على الإنكليزي (en-US) — اضغط واحچي!', 'Mic set to English (en-US) — tap & speak!')
+            : handsFreeEnabled
+              ? t('المايك التلقائي جاهز — اضغط واحچي بالعراقي وكمل المحادثة بدون ضغط أزرار', 'Hands-free Iraqi Mic ready — tap once & talk naturally!')
               : t('المايك الذكي (Gemini العراقي) جاهز — اضغط واحچي ثم اضغط إيقاف', 'Gemini Iraqi Mic ready — tap, speak, then tap Stop')}
       </Text>
       {useBrowserFallback && (
@@ -232,11 +257,11 @@ export function VoiceHomeScreen({
       )}
       {voiceNote && <Text style={styles.voiceNoteText}>{voiceNote}</Text>}
 
-      {/* Live Conversation Bubbles (appears as you speak and keeps your full voice chat history!) */}
+      {/* Live Conversation Bubbles */}
       <ConversationThread
         lang={lang}
         turns={conversation}
-        liveTranscript={activeListening ? (useBrowserFallback ? liveCaption : null) : pendingSpeechPreview}
+        liveTranscript={activeListening ? liveCaption : pendingSpeechPreview}
         recordingSeconds={isRecording ? recordingSec : undefined}
         isListening={activeListening}
         isProcessing={loading}
@@ -244,7 +269,7 @@ export function VoiceHomeScreen({
         onClearConversation={onClearConversation}
       />
 
-      {/* Quick Iraqi Text Fallback (handy for quiet places or rapid testing) */}
+      {/* Quick Iraqi Text Fallback */}
       <View style={styles.inputRow}>
         <TextInput
           value={typedQuery}

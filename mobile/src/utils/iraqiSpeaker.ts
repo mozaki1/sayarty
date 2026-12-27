@@ -23,12 +23,14 @@ interface WebAudioElementLike {
   play: () => Promise<void>;
   pause: () => void;
   currentTime: number;
+  onended: (() => void) | null;
 }
 
 let webAudioCtx: AudioContextLike | null = null;
-let activeWebSource: { stop: () => void } | null = null;
+let activeWebSource: { stop: () => void; onended: (() => void) | null } | null = null;
 let activeFallbackAudio: WebAudioElementLike | null = null;
 let activeBlobUrl: string | null = null;
+let playbackGeneration = 0;
 
 function getWebAudioContext(): AudioContextLike | null {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
@@ -58,7 +60,7 @@ function base64ToUint8Array(base64: string): Uint8Array {
 /**
  * Must be invoked synchronously inside a user tap/click handler on Web!
  * Permanently unlocks Chrome/Safari Web Audio API for the tab session,
- * so async 5-7s Gemini TTS replies play automatically with zero autoplay block.
+ * so async Gemini TTS replies play automatically with zero autoplay block.
  */
 export function unlockWebAudio() {
   const ctx = getWebAudioContext();
@@ -78,9 +80,11 @@ export function unlockWebAudio() {
 }
 
 export function stopIraqiSpeech() {
+  playbackGeneration += 1;
   try { Speech.stop(); } catch { /* ignore */ }
   try {
     if (activeWebSource) {
+      activeWebSource.onended = null;
       activeWebSource.stop();
       activeWebSource = null;
     }
@@ -89,6 +93,7 @@ export function stopIraqiSpeech() {
   }
   try {
     if (activeFallbackAudio) {
+      activeFallbackAudio.onended = null;
       activeFallbackAudio.pause();
       activeFallbackAudio.currentTime = 0;
       activeFallbackAudio = null;
@@ -106,14 +111,22 @@ export type SpeakOutcome = 'server-iraqi' | 'autoplay-blocked' | 'device-tts';
 
 /**
  * Plays Sayarty's server-synthesized Baghdadi Iraqi voice (audio/wav from Gemini or audio/mpeg from Azure).
+ * Calls `onFinished` ONLY when playback completes naturally (not when manually stopped) so hands-free auto-listen can open cleanly!
  */
 export async function speakIraqiReply(
   iraqiText: string,
   serverAudioBase64?: string | null,
-  serverAudioMimeType?: string | null
+  serverAudioMimeType?: string | null,
+  onFinished?: () => void
 ): Promise<SpeakOutcome> {
   if (!iraqiText?.trim()) return 'device-tts';
   stopIraqiSpeech();
+  const myGen = playbackGeneration;
+  const notifyDone = () => {
+    if (myGen === playbackGeneration) {
+      onFinished?.();
+    }
+  };
 
   if (serverAudioBase64) {
     const mime = serverAudioMimeType || 'audio/wav';
@@ -131,11 +144,13 @@ export async function speakIraqiReply(
             const copy = new ArrayBuffer(bytes.byteLength);
             new Uint8Array(copy).set(bytes);
             const audioBuffer = await ctx.decodeAudioData(copy);
+            if (myGen !== playbackGeneration) return 'server-iraqi';
             const source = ctx.createBufferSource();
             source.buffer = audioBuffer;
             source.connect(ctx.destination);
             source.onended = () => {
               if (activeWebSource === source) activeWebSource = null;
+              notifyDone();
             };
             activeWebSource = source;
             source.start(0);
@@ -146,13 +161,17 @@ export async function speakIraqiReply(
         }
       }
 
-      // Secondary Web path: Blob + ObjectURL (avoids huge data: URI issues)
+      // Secondary Web path: Blob + ObjectURL
       try {
         const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
         const url = URL.createObjectURL(blob);
         activeBlobUrl = url;
         const AudioCtor = (window as unknown as { Audio: new (src?: string) => WebAudioElementLike }).Audio;
         const el = new AudioCtor(url);
+        el.onended = () => {
+          if (activeFallbackAudio === el) activeFallbackAudio = null;
+          notifyDone();
+        };
         activeFallbackAudio = el;
         await el.play();
         return 'server-iraqi';
@@ -179,6 +198,11 @@ export async function speakIraqiReply(
     }
   }
 
-  Speech.speak(iraqiText, { language: 'ar-IQ', rate: 0.96, pitch: 1.0 });
+  Speech.speak(iraqiText, {
+    language: 'ar-IQ',
+    rate: 0.96,
+    pitch: 1.0,
+    onDone: notifyDone,
+  });
   return 'device-tts';
 }

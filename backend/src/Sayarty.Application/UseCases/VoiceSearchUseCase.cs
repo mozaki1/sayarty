@@ -82,12 +82,17 @@ public sealed class VoiceSearchUseCase(
         // Smart "ماكو أرخص شوية؟" handling when no prior MaxPriceUsd was set (or only 1 car matched like Land Cruiser)
         if (delta.RefineCheaper && merged.MaxPriceUsd is null && previousOutcome.Cars.Count > 0)
         {
-            var currentTop = previousOutcome.Cars[0];
-            int cheapestInCurrent = previousOutcome.Cars.Min(c => c.PriceUsd);
+            // Never accidentally narrow down onto a flooded/salvage car when buyer asks for cheaper!
+            merged.RequireFloodFree ??= true;
 
-            if (previousOutcome.Cars.Count == 1 && merged.ModelKeys.Count > 0)
+            var cleanCurrent = previousOutcome.Cars.Where(c => c.CleanlinessScore >= 60).ToList();
+            var pool = cleanCurrent.Count > 0 ? cleanCurrent : previousOutcome.Cars;
+            var currentTop = pool[0];
+            int cheapestInCurrent = pool.Min(c => c.PriceUsd);
+
+            if (pool.Count == 1 && merged.ModelKeys.Count > 0)
             {
-                // E.g. Only 1 Land Cruiser ($58,500) -> relax model to same brand (Toyota) strictly cheaper!
+                // E.g. Only 1 clean Land Cruiser ($58,500) -> relax model to same brand (Toyota) strictly cheaper!
                 merged.ModelKeys.Clear();
                 merged.MaxPriceUsd = Math.Max(5000, currentTop.PriceUsd - 500);
             }

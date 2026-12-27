@@ -88,16 +88,16 @@ export function useBrowserIraqiSpeech() {
   }
 
   /**
-   * Non-blocking live caption stream while MediaRecorder captures high-accuracy audio for Gemini.
-   * Silently no-ops if unsupported or if a mic driver declines concurrent capture.
+   * Non-blocking live Arabic caption stream while MediaRecorder captures high-accuracy audio for Gemini.
+   * Uses ar-SA (broadly supported by Chrome) and STRICTLY filters out non-Arabic English-fallback gibberish!
    */
-  function startLiveCaption(langCode: 'ar-IQ' | 'en-US', onPartial: (text: string) => void) {
+  function startLiveCaption(onPartial: (text: string) => void) {
     stopLiveCaption();
     const Ctor = getWebSpeechCtor();
     if (!Ctor) return;
     try {
       const rec = new Ctor();
-      rec.lang = langCode;
+      rec.lang = 'ar-SA';
       rec.interimResults = true;
       rec.maxAlternatives = 1;
       rec.continuous = true;
@@ -108,7 +108,10 @@ export function useBrowserIraqiSpeech() {
           if (piece) chunks.push(piece);
         }
         const combined = chunks.join(' ').trim();
-        if (combined) onPartial(combined);
+        // Guard: NEVER show English fallback gibberish like "A colonel grows." — Arabic script only!
+        if (combined && /[\u0600-\u06FF]/.test(combined)) {
+          onPartial(combined);
+        }
       };
       rec.onerror = () => {
         // Silently ignore — Gemini MediaRecorder remains the source of truth

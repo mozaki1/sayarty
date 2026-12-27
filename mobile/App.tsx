@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   I18nManager,
@@ -44,14 +44,48 @@ export default function App() {
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
   const [serverVoiceAiReady, setServerVoiceAiReady] = useState(false);
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
+  const [handsFreeEnabled, setHandsFreeEnabled] = useState(true);
+  const [autoListenNonce, setAutoListenNonce] = useState(0);
   const [voiceEngineBadge, setVoiceEngineBadge] = useState<SpeakOutcome | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const handsFreeRef = useRef(handsFreeEnabled);
+  const voiceReplyRef = useRef(voiceReplyEnabled);
+  const activeTabRef = useRef(activeTab);
+  const selectedCarRef = useRef(selectedCar);
+  const autoListenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  handsFreeRef.current = handsFreeEnabled;
+  voiceReplyRef.current = voiceReplyEnabled;
+  activeTabRef.current = activeTab;
+  selectedCarRef.current = selectedCar;
 
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
 
   useEffect(() => {
     void loadInitialListings();
+    return () => {
+      if (autoListenTimerRef.current) clearTimeout(autoListenTimerRef.current);
+    };
   }, []);
+
+  function cancelPendingAutoListen() {
+    if (autoListenTimerRef.current) {
+      clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = null;
+    }
+  }
+
+  function scheduleHandsFreeFollowUp() {
+    cancelPendingAutoListen();
+    if (!handsFreeRef.current || !voiceReplyRef.current) return;
+    // Wait 450ms after Sayarty stops speaking so laptop speaker echo decays completely before opening mic
+    autoListenTimerRef.current = setTimeout(() => {
+      if (handsFreeRef.current && activeTabRef.current === 'results' && !selectedCarRef.current) {
+        setAutoListenNonce((n) => n + 1);
+      }
+    }, 450);
+  }
 
   async function loadInitialListings() {
     try {
@@ -92,6 +126,7 @@ export default function App() {
   }
 
   async function handleVoiceSearch(args: VoiceInputPayload) {
+    cancelPendingAutoListen();
     unlockWebAudio();
     setErrorBanner(null);
     setPendingSpeechPreview(args.previewText ?? args.transcriptText ?? null);
@@ -110,7 +145,12 @@ export default function App() {
       setSelectedCar(null);
       setActiveTab('results');
       if (voiceReplyEnabled) {
-        const outcome = await speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64, res.spokenAudioMimeType);
+        const outcome = await speakIraqiReply(
+          res.spokenReplyAr,
+          res.spokenAudioBase64,
+          res.spokenAudioMimeType,
+          scheduleHandsFreeFollowUp
+        );
         setVoiceEngineBadge(outcome);
       }
     } catch (err) {
@@ -130,6 +170,7 @@ export default function App() {
   }
 
   async function handleRefine(args: VoiceInputPayload) {
+    cancelPendingAutoListen();
     unlockWebAudio();
     setErrorBanner(null);
     setPendingSpeechPreview(args.previewText ?? args.transcriptText ?? null);
@@ -146,7 +187,12 @@ export default function App() {
       appendConversationTurns(res, args.previewText ?? args.transcriptText);
       setServerOnline(true);
       if (voiceReplyEnabled) {
-        const outcome = await speakIraqiReply(res.spokenReplyAr, res.spokenAudioBase64, res.spokenAudioMimeType);
+        const outcome = await speakIraqiReply(
+          res.spokenReplyAr,
+          res.spokenAudioBase64,
+          res.spokenAudioMimeType,
+          scheduleHandsFreeFollowUp
+        );
         setVoiceEngineBadge(outcome);
       }
     } catch (err) {
@@ -162,12 +208,14 @@ export default function App() {
   }
 
   async function handleReplayTurn(turn: ConversationTurn) {
+    cancelPendingAutoListen();
     unlockWebAudio();
     const outcome = await speakIraqiReply(turn.textAr, turn.audioBase64, turn.audioMimeType);
     setVoiceEngineBadge(outcome);
   }
 
   function handleClearConversation() {
+    cancelPendingAutoListen();
     stopIraqiSpeech();
     setConversation([]);
     setSearchResult(null);
@@ -212,9 +260,29 @@ export default function App() {
             <View style={styles.headerActions}>
               <Pressable
                 onPress={() => {
+                  const next = !handsFreeEnabled;
+                  setHandsFreeEnabled(next);
+                  if (!next) cancelPendingAutoListen();
+                }}
+                style={[styles.autoBtn, handsFreeEnabled && styles.autoBtnActive]}
+              >
+                <Ionicons
+                  name="radio-outline"
+                  size={14}
+                  color={handsFreeEnabled ? colors.primary : colors.textMuted}
+                />
+                <Text style={[styles.autoBtnText, handsFreeEnabled && styles.autoBtnTextActive]}>
+                  {t('تلقائي', 'Auto')}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
                   const next = !voiceReplyEnabled;
                   setVoiceReplyEnabled(next);
-                  if (!next) stopIraqiSpeech();
+                  if (!next) {
+                    cancelPendingAutoListen();
+                    stopIraqiSpeech();
+                  }
                 }}
                 style={styles.langBtn}
               >
@@ -254,6 +322,7 @@ export default function App() {
                 lang={lang}
                 loading={loading}
                 serverVoiceAiReady={serverVoiceAiReady}
+                handsFreeEnabled={handsFreeEnabled}
                 conversation={conversation}
                 pendingSpeechPreview={pendingSpeechPreview}
                 onVoiceSearch={handleVoiceSearch}
@@ -265,11 +334,17 @@ export default function App() {
                 lang={lang}
                 loading={loading}
                 serverVoiceAiReady={serverVoiceAiReady}
+                handsFreeEnabled={handsFreeEnabled}
+                autoListenNonce={autoListenNonce}
                 searchResult={searchResult}
                 allCars={allCars}
                 conversation={conversation}
                 pendingSpeechPreview={pendingSpeechPreview}
-                onSelectCar={(c) => setSelectedCar(c)}
+                onSelectCar={(c) => {
+                  cancelPendingAutoListen();
+                  stopIraqiSpeech();
+                  setSelectedCar(c);
+                }}
                 onRefine={handleRefine}
                 onResetAll={handleClearConversation}
                 onReplayTurn={handleReplayTurn}
@@ -288,6 +363,7 @@ export default function App() {
           <View style={styles.tabBar}>
             <Pressable
               onPress={() => {
+                cancelPendingAutoListen();
                 setSelectedCar(null);
                 setActiveTab('voice');
               }}
@@ -332,6 +408,8 @@ export default function App() {
 
             <Pressable
               onPress={() => {
+                cancelPendingAutoListen();
+                stopIraqiSpeech();
                 setSelectedCar(null);
                 setActiveTab('sell');
               }}
@@ -374,8 +452,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     backgroundColor: colors.card,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -383,12 +461,12 @@ const styles = StyleSheet.create({
   brandGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
   },
   logoBadge: {
     backgroundColor: colors.primary,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: 12,
   },
   logoText: {
@@ -397,7 +475,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   appName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
     color: colors.text,
   },
@@ -409,13 +487,36 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+  },
+  autoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  autoBtnActive: {
+    backgroundColor: colors.primaryLight,
+    borderColor: '#9CD5BE',
+  },
+  autoBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textMuted,
+  },
+  autoBtnTextActive: {
+    color: colors.primary,
   },
   langBtn: {
     backgroundColor: colors.surfaceAlt,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
   },

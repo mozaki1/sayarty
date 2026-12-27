@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,6 +22,8 @@ interface Props {
   lang: AppLang;
   loading: boolean;
   serverVoiceAiReady: boolean;
+  handsFreeEnabled: boolean;
+  autoListenNonce: number;
   searchResult: VoiceSearchResponse | null;
   allCars: RankedCarDto[];
   conversation: ConversationTurn[];
@@ -42,6 +44,8 @@ export function ResultsScreen({
   lang,
   loading,
   serverVoiceAiReady,
+  handsFreeEnabled,
+  autoListenNonce,
   searchResult,
   allCars,
   conversation,
@@ -53,7 +57,7 @@ export function ResultsScreen({
   onReplayTurn,
 }: Props) {
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
-  const { isRecording, startRecording, stopAndEncodeBase64 } = useVoiceRecorder();
+  const { isRecording, startRecording, stopAndEncodeBase64, cancelRecording } = useVoiceRecorder();
   const {
     supported: webSpeechSupported,
     isWebListening,
@@ -63,12 +67,21 @@ export function ResultsScreen({
     stopLiveCaption,
   } = useBrowserIraqiSpeech();
   const [liveCaption, setLiveCaption] = useState('');
+  const liveCaptionRef = useRef('');
   const [recordingSec, setRecordingSec] = useState(0);
+  const [isAutoListening, setIsAutoListening] = useState(false);
+  const lastHandledNonceRef = useRef(autoListenNonce);
+  const heardSpeechRef = useRef(false);
 
   const activeListening = isRecording || isWebListening;
   const useBrowserFallback = Platform.OS === 'web' && !serverVoiceAiReady && webSpeechSupported;
 
-  React.useEffect(() => {
+  function updateCaption(text: string) {
+    liveCaptionRef.current = text;
+    setLiveCaption(text);
+  }
+
+  useEffect(() => {
     if (!isRecording) {
       setRecordingSec(0);
       return;
@@ -77,6 +90,24 @@ export function ResultsScreen({
     return () => clearInterval(timer);
   }, [isRecording]);
 
+  // Hands-Free Auto-Listen: automatically opens the mic after Sayarty finishes speaking!
+  useEffect(() => {
+    if (autoListenNonce <= 0 || autoListenNonce === lastHandledNonceRef.current) return;
+    lastHandledNonceRef.current = autoListenNonce;
+    if (!handsFreeEnabled || loading || isRecording || isWebListening) return;
+    void beginListening(true);
+  }, [autoListenNonce]);
+
+  // If user turns off Hands-Free while auto-listening, cleanly stop listening
+  useEffect(() => {
+    if (!handsFreeEnabled && isAutoListening) {
+      stopLiveCaption();
+      cancelRecording();
+      setIsAutoListening(false);
+      updateCaption('');
+    }
+  }, [handsFreeEnabled]);
+
   const cars = searchResult ? searchResult.cars : allCars;
   const chips = searchResult
     ? lang === 'ar'
@@ -84,43 +115,103 @@ export function ResultsScreen({
       : searchResult.understoodChipsEn
     : [t('كل السيارات المتوفرة', 'All Available Cars')];
 
-  async function handleFollowUpMic() {
+  async function beginListening(triggeredAutomatically: boolean) {
     if (loading) return;
     stopIraqiSpeech();
-    unlockWebAudio();
+    if (!triggeredAutomatically) unlockWebAudio();
 
     if (useBrowserFallback) {
-      if (isWebListening) {
-        stopWebSpeech();
-        return;
-      }
-      setLiveCaption('');
+      updateCaption('');
+      setIsAutoListening(triggeredAutomatically);
       startWebSpeech(
         'ar-IQ',
         (transcript) => {
-          setLiveCaption('');
+          setIsAutoListening(false);
+          updateCaption('');
           void onRefine({ transcriptText: transcript, previewText: transcript });
         },
-        () => setLiveCaption(''),
-        (partial) => setLiveCaption(partial)
+        () => {
+          setIsAutoListening(false);
+          updateCaption('');
+        },
+        (partial) => updateCaption(partial)
       );
       return;
     }
 
-    if (!isRecording) {
-      setLiveCaption('');
-      const ok = await startRecording();
-      if (!ok && Platform.OS !== 'web') {
-        Alert.alert(t('صلاحية المايكروفون', 'Mic Permission'), t('يرجى السماح بالمايكروفون.', 'Please allow mic access.'));
+    updateCaption('');
+    heardSpeechRef.current = false;
+    setIsAutoListening(triggeredAutomatically);
+
+    try {
+      const ok = await startRecording({
+        autoStopOnSilence: handsFreeEnabled || triggeredAutomatically,
+        silenceMs: 1500,
+        maxNoSpeechMs: triggeredAutomatically ? 6500 : 8000,
+        onSpeechDetected: () => {
+          heardSpeechRef.current = true;
+        },
+        onAutoStop: (audio) => {
+          const preview = liveCaptionRef.current.trim() || undefined;
+          stopLiveCaption();
+          updateCaption('');
+          setIsAutoListening(false);
+          if (audio) {
+            void onRefine({
+              audioBase64: audio.base64,
+              audioMimeType: audio.mimeType,
+              previewText: preview,
+            });
+          }
+        },
+      });
+
+      if (!ok) {
+        setIsAutoListening(false);
+        if (!triggeredAutomatically && Platform.OS !== 'web') {
+          Alert.alert(t('صلاحية المايكروفون', 'Mic Permission'), t('يرجى السماح بالمايكروفون.', 'Please allow mic access.'));
+        }
         return;
       }
+
+      if (Platform.OS === 'web' && webSpeechSupported) {
+        startLiveCaption((partial) => updateCaption(partial));
+      }
+    } catch {
+      setIsAutoListening(false);
+    }
+  }
+
+  async function handleFollowUpMic() {
+    if (loading) return;
+
+    if (useBrowserFallback) {
+      if (isWebListening) {
+        stopWebSpeech();
+        setIsAutoListening(false);
+        return;
+      }
+      await beginListening(false);
       return;
     }
 
-    const previewSnapshot = liveCaption.trim() || undefined;
+    if (!isRecording) {
+      await beginListening(false);
+      return;
+    }
+
+    // If auto-listening and user hadn't started speaking yet, tapping stops/cancels cleanly without empty request
+    const previewSnapshot = liveCaptionRef.current.trim() || undefined;
     stopLiveCaption();
+    setIsAutoListening(false);
+    if (isAutoListening && !heardSpeechRef.current && !previewSnapshot) {
+      cancelRecording();
+      updateCaption('');
+      return;
+    }
+
     const audio = await stopAndEncodeBase64();
-    setLiveCaption('');
+    updateCaption('');
     if (audio) {
       await onRefine({
         audioBase64: audio.base64,
@@ -132,15 +223,16 @@ export function ResultsScreen({
 
   const headerElement = (
     <View style={styles.listHeader}>
-      {/* Live Conversation Thread & Understood Filter Chips */}
+      {/* Live Full Conversation Thread & Understood Filter Chips */}
       <View style={styles.topSection}>
         {conversation.length > 0 || activeListening || loading ? (
           <ConversationThread
             lang={lang}
             turns={conversation}
-            liveTranscript={activeListening ? (useBrowserFallback ? liveCaption : null) : pendingSpeechPreview}
+            liveTranscript={activeListening ? liveCaption : pendingSpeechPreview}
             recordingSeconds={isRecording ? recordingSec : undefined}
             isListening={activeListening}
+            isAutoListening={isAutoListening}
             isProcessing={loading}
             compact
             onReplayTurn={onReplayTurn}
@@ -184,7 +276,9 @@ export function ResultsScreen({
           <Ionicons name={activeListening ? 'stop' : 'mic'} size={14} color={colors.primaryText} />
           <Text style={styles.refinePrimaryText}>
             {activeListening
-              ? t('إيقاف وإرسال ⏹', 'Stop & Send ⏹')
+              ? isAutoListening
+                ? t('أسمعك الآن... إيقاف ⏹', 'Listening... Stop ⏹')
+                : t('إيقاف وإرسال ⏹', 'Stop & Send ⏹')
               : t('احچي متابعة', 'Speak Follow-Up')}
           </Text>
         </Pressable>

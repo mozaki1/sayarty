@@ -10,6 +10,7 @@ interface Props {
   liveTranscript?: string | null;
   recordingSeconds?: number;
   isListening?: boolean;
+  isAutoListening?: boolean;
   isProcessing?: boolean;
   compact?: boolean;
   onReplayTurn: (turn: ConversationTurn) => void;
@@ -22,22 +23,21 @@ export function ConversationThread({
   liveTranscript,
   recordingSeconds,
   isListening = false,
+  isAutoListening = false,
   isProcessing = false,
+  compact = false,
   onReplayTurn,
   onClearConversation,
 }: Props) {
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
-  const [showHistory, setShowHistory] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
 
   const hasLiveUserBubble = isListening || isProcessing;
-  // Always display the latest exchange (latest You + Sayarty) cleanly without clipping;
-  // earlier turns stay 1 tap away so you NEVER get stuck viewing Turn 1!
-  const visibleTurns = showHistory ? turns : turns.slice(-2);
-  const earlierTurnPairs = Math.max(0, Math.floor((turns.length - 2) / 2));
+  const visibleTurns = collapsed ? turns.slice(-2) : turns;
+  const hiddenCount = turns.length - visibleTurns.length;
 
   function scrollToLatest() {
-    if (!showHistory) return;
     requestAnimationFrame(() => {
       scrollRef.current?.scrollToEnd({ animated: false });
     });
@@ -45,7 +45,7 @@ export function ConversationThread({
 
   useEffect(() => {
     scrollToLatest();
-  }, [turns.length, showHistory, liveTranscript, isListening, isProcessing]);
+  }, [turns.length, collapsed, liveTranscript, isListening, isProcessing]);
 
   if (turns.length === 0 && !hasLiveUserBubble) {
     return null;
@@ -111,19 +111,19 @@ export function ConversationThread({
         </View>
 
         <View style={styles.headerActions}>
-          {earlierTurnPairs > 0 && (
-            <Pressable onPress={() => setShowHistory((prev) => !prev)} style={styles.linkBtn}>
+          {turns.length > 2 && (
+            <Pressable onPress={() => setCollapsed((prev) => !prev)} style={styles.linkBtn}>
               <Text style={styles.linkText}>
-                {showHistory
-                  ? t('الأحدث فقط', 'Latest only')
-                  : t(`السابق (+${earlierTurnPairs})`, `History (+${earlierTurnPairs})`)}
+                {collapsed
+                  ? t(`عرض الكل (+${hiddenCount})`, `Show all (+${hiddenCount})`)
+                  : t('الأحدث فقط', 'Latest only')}
               </Text>
             </Pressable>
           )}
           {onClearConversation && turns.length > 0 && (
             <Pressable
               onPress={() => {
-                setShowHistory(false);
+                setCollapsed(false);
                 onClearConversation();
               }}
               style={styles.linkBtn}
@@ -134,7 +134,20 @@ export function ConversationThread({
         </View>
       </View>
 
-      {/* Active live speaking / processing bubble is ALWAYS pinned at top — never hidden below old messages! */}
+      {/* Full conversation thread (auto-scrolled to newest bubble!) */}
+      {visibleTurns.length > 0 && (
+        <ScrollView
+          ref={scrollRef}
+          style={[styles.scrollArea, compact ? styles.scrollCompact : styles.scrollExpanded]}
+          contentContainerStyle={styles.messagesList}
+          onContentSizeChange={scrollToLatest}
+          nestedScrollEnabled
+        >
+          {visibleTurns.map(renderBubble)}
+        </ScrollView>
+      )}
+
+      {/* Live speaking / hands-free listening / processing bubble pinned cleanly right below latest reply */}
       {hasLiveUserBubble && (
         <View style={[styles.bubbleRow, styles.bubbleRowUser]}>
           <View style={[styles.bubble, styles.liveBubble]}>
@@ -142,12 +155,15 @@ export function ConversationThread({
               <View style={styles.liveDot} />
               <Text style={styles.liveSender}>
                 {isListening
-                  ? typeof recordingSeconds === 'number'
+                  ? isAutoListening
                     ? t(
-                        `أنت تتكلم الآن... (0:${String(recordingSeconds).padStart(2, '0')})`,
-                        `Listening... (0:${String(recordingSeconds).padStart(2, '0')})`
+                        `دورك تحچي الآن (بدون ضغط زر)... 0:${String(recordingSeconds ?? 0).padStart(2, '0')}`,
+                        `Your turn (hands-free)... 0:${String(recordingSeconds ?? 0).padStart(2, '0')}`
                       )
-                    : t('أنت تتكلم الآن...', 'Listening to you...')
+                    : t(
+                        `أنت تتكلم الآن... 0:${String(recordingSeconds ?? 0).padStart(2, '0')}`,
+                        `Listening... 0:${String(recordingSeconds ?? 0).padStart(2, '0')}`
+                      )
                   : t('جاري فهم كلامك والرد بالعراقي...', 'Understanding & replying in Iraqi...')}
               </Text>
             </View>
@@ -155,26 +171,12 @@ export function ConversationThread({
               {liveTranscript?.trim()
                 ? `«${liveTranscript.trim()}»`
                 : isListening
-                  ? t('جاري تسجيل صوتك بالعراقي... من تخلص اضغط إيقاف ⏹', 'Recording your Iraqi voice... tap Stop ⏹ when done')
+                  ? isAutoListening
+                    ? t('احچي جوابك بالعراقي — يرسل تلقائياً من تسكت', 'Speak your reply in Iraqi — auto-sends when you pause')
+                    : t('احچي بالعراقي... يرسل تلقائياً من تسكت أو اضغط إيقاف', 'Speak in Iraqi — auto-sends on pause or tap Stop')
                   : t('جاري تفريغ صوتك بالعراقي بـ Gemini...', 'Transcribing your Iraqi voice with Gemini...')}
             </Text>
           </View>
-        </View>
-      )}
-
-      {showHistory ? (
-        <ScrollView
-          ref={scrollRef}
-          style={styles.scrollExpanded}
-          contentContainerStyle={styles.messagesList}
-          onContentSizeChange={scrollToLatest}
-          nestedScrollEnabled
-        >
-          {visibleTurns.map(renderBubble)}
-        </ScrollView>
-      ) : (
-        <View style={[styles.messagesList, hasLiveUserBubble && styles.dimmedPrevious]}>
-          {visibleTurns.map(renderBubble)}
         </View>
       )}
     </View>
@@ -237,16 +239,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textMuted,
   },
-  scrollExpanded: {
+  scrollArea: {
     width: '100%',
-    maxHeight: 280,
+  },
+  scrollCompact: {
+    maxHeight: 240,
+  },
+  scrollExpanded: {
+    maxHeight: 300,
   },
   messagesList: {
     gap: 8,
     paddingVertical: 2,
-  },
-  dimmedPrevious: {
-    opacity: 0.45,
   },
   bubbleRow: {
     width: '100%',

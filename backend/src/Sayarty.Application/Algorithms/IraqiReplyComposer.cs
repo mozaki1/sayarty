@@ -169,7 +169,11 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
             return ("هسه ماكو سيارات مطابقة، جرّب تغيّر السعر أو الموديل.", "No matching cars found right now.");
 
         string spokenModel = CleanModelForSpeech(top.ModelAr);
-        string dealSpoken = top.DealBadgeKey == "loqta" ? "وهاي لقطة أقل من السوق" : "وسعرها كلش عادل";
+        string dealSpoken = top.CleanlinessScore < 55
+            ? $"بس انتبه خويه، مقياس نظافتها ضعيف ({top.CleanlinessScore} من 100)"
+            : top.DealBadgeKey == "loqta"
+                ? "وهاي لقطة أقل من السوق"
+                : "وسعرها كلش عادل";
 
         if (isFollowUp)
         {
