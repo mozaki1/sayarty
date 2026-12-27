@@ -76,7 +76,10 @@ public sealed class GeminiVoiceProvider(IHttpClientFactory httpClientFactory, st
             }
         }
 
-        using (response!)
+        if (response is null)
+            throw new HttpRequestException($"Gemini STT ({model}) failed to receive an HTTP response.");
+
+        using (response)
         {
             if (!response.IsSuccessStatusCode)
             {
