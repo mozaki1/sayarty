@@ -16,7 +16,7 @@ import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { colors } from '../theme/colors';
 import { AppLang, ConversationTurn, RankedCarDto, VoiceSearchResponse } from '../types/sayarty';
-import { SpeakOutcome, unlockWebAudio } from '../utils/iraqiSpeaker';
+import { SpeakOutcome, stopIraqiSpeech, unlockWebAudio } from '../utils/iraqiSpeaker';
 
 interface Props {
   lang: AppLang;
@@ -76,6 +76,7 @@ export function ResultsScreen({
 
   async function handleFollowUpMic() {
     if (loading) return;
+    stopIraqiSpeech();
     unlockWebAudio();
 
     if (useBrowserFallback) {

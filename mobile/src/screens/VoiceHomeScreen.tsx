@@ -16,7 +16,7 @@ import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { colors } from '../theme/colors';
 import { AppLang, ConversationTurn } from '../types/sayarty';
-import { unlockWebAudio } from '../utils/iraqiSpeaker';
+import { stopIraqiSpeech, unlockWebAudio } from '../utils/iraqiSpeaker';
 
 interface Props {
   lang: AppLang;
@@ -79,6 +79,7 @@ export function VoiceHomeScreen({
 
   async function handleMicPress() {
     if (loading) return;
+    stopIraqiSpeech();
     unlockWebAudio();
     setVoiceNote(null);
 

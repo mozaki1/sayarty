@@ -1,10 +1,12 @@
 using Sayarty.Application.Abstractions;
+using Sayarty.Application.Contracts;
+using Sayarty.Application.Ontology;
 using Sayarty.Domain.ValueObjects;
 
 namespace Sayarty.Application.Algorithms;
 
 /// <summary>
-/// Single-Responsibility Iraqi Arabic & English reply + understood filter chip composer.
+/// Single-Responsibility Iraqi Arabic & English reply, follow-up Q&A, and understood filter chip composer.
 /// </summary>
 public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqiReplyComposer
 {
@@ -13,11 +15,23 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
         var ar = new List<string>();
         var en = new List<string>();
 
-        foreach (var mk in q.ModelKeys)
+        if (q.ModelKeys.Count > 0)
         {
-            var def = ontology.FindModel(mk);
-            if (def is not null) { ar.Add(def.ModelAr); en.Add(def.ModelEn); }
+            foreach (var mk in q.ModelKeys)
+            {
+                var def = ontology.FindModel(mk);
+                if (def is not null) { ar.Add(def.ModelAr); en.Add(def.ModelEn); }
+            }
         }
+        else if (q.MakeKeys.Count > 0)
+        {
+            foreach (var makeKey in q.MakeKeys)
+            {
+                var def = ontology.Models.FirstOrDefault(m => m.MakeKey.Equals(makeKey, StringComparison.OrdinalIgnoreCase));
+                if (def is not null) { ar.Add(def.MakeAr); en.Add(def.MakeEn); }
+            }
+        }
+
         if (q.MinYear.HasValue && q.MaxYear.HasValue)
         {
             string y = q.MinYear == q.MaxYear ? q.MinYear.Value.ToString() : $"{q.MinYear}-{q.MaxYear}";
@@ -54,12 +68,85 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
         if (q.AcceptsTradeIn == true) { ar.Add("تقبل مراوس"); en.Add("Trade-In"); }
         if (q.PreferFuelEfficient) { ar.Add("اقتصادية بالبنزين"); en.Add("Fuel-Efficient"); }
         if (q.PreferFamilyFriendly) { ar.Add("عائلية"); en.Add("Family"); }
+        if (q.RefineCheaper) { ar.Add("الأرخص أولاً"); en.Add("Cheapest First"); }
+        if (q.RefineNewer) { ar.Add("الأحدث أولاً"); en.Add("Newest First"); }
 
         if (ar.Count == 0) { ar.Add("كل السيارات النظيفة"); en.Add("All Clean Cars"); }
         return (ar, en);
     }
 
-    public (string ReplyAr, string ReplyEn) ComposeSpokenReply(RankerOutcome outcome, ParsedIraqiQuery q)
+    public (string ReplyAr, string ReplyEn)? TryAnswerFollowUpQuestion(
+        string followUpTranscript,
+        IReadOnlyList<RankedCarDto> currentCars)
+    {
+        if (string.IsNullOrWhiteSpace(followUpTranscript) || currentCars.Count == 0)
+            return null;
+
+        var norm = ArabicTextNormalizer.Normalize(followUpTranscript);
+        var top = currentCars[0];
+        string model = CleanModelForSpeech(top.ModelAr);
+
+        // 1. Price question ("شقد سعرها هذي الله يخليك؟", "بيش؟", "شكد سعرها؟")
+        if (ContainsAny(norm, ["شقد سعر", "شكد سعر", "سعرها", "بيش", "كم سعر", "بكم", "السعر شكد", "السعر شقد", "how much", "price"]))
+        {
+            string negAr = top.IsNegotiable ? "وبيها مجال بالتفاوض" : "وسعرها قفل نهائي";
+            string dealAr = top.DealBadgeKey == "loqta" ? "وهاي لقطة أقل من السوق" : "وسعرها عادل حسب السوق";
+            return (
+                $"تدلل خويه! سعر {top.MakeAr} {model} موديل {top.Year} هو {top.PriceIraqiAr}، يعني {top.PriceUsd:N0} دولار، {negAr}، {dealAr}.",
+                $"The {top.Year} {top.MakeEn} {top.ModelEn} is ${top.PriceUsd:N0} ({top.PriceIraqiEn}), {(top.IsNegotiable ? "negotiable" : "fixed price")}.");
+        }
+
+        // 2. Paint, accident & cleanliness question ("بيها صبغ؟", "شلون نظافتها؟", "مكفولة؟")
+        if (ContainsAny(norm, ["بيها صبغ", "مصبوغه", "صبغها", "نظافتها", "شلون نظافتها", "مقياس النظافه", "حادث", "ضرر", "غركانه", "غرقانه", "شاصيها", "مكفوله", "clean", "paint"]))
+        {
+            return (
+                $"خويه {top.MakeAr} {model} موديل {top.Year} حالتها: {top.PaintAr}، {top.ConditionSummaryAr}، ومقياس النظافة مالتها {top.CleanlinessScore} من 100.",
+                $"The {top.Year} {top.MakeEn} {top.ModelEn} is {top.PaintEn} with a Cleanliness Score of {top.CleanlinessScore}/100 ({top.ConditionSummaryEn}).");
+        }
+
+        // 3. Mileage question ("شكد ماشية؟", "عدادها شكد؟")
+        if (ContainsAny(norm, ["شكد ماشيه", "شقد ماشيه", "كم ماشيه", "ماشيه شكد", "ماشيه شقد", "عدادها", "العداد", "كيلومتر", "mileage"]))
+        {
+            int thousands = (int)Math.Round(top.MileageKm / 1000.0);
+            string kmSpoken = thousands > 0 ? $"{thousands} ألف كيلومتر" : $"{top.MileageKm:N0} كيلومتر";
+            return (
+                $"هاي الـ {top.MakeAr} {model} موديل {top.Year} ماشية {kmSpoken} تقريباً، ونظافتها {top.CleanlinessScore} من 100.",
+                $"This {top.Year} {top.MakeEn} {top.ModelEn} has {top.MileageKm:N0} km on the odometer.");
+        }
+
+        // 4. Location / Showroom question ("وين مكانها؟", "يا معرض؟", "يا محافظة؟")
+        if (ContainsAny(norm, ["وين مكانها", "وين موجوده", "يا معرض", "يا محافظه", "العنوان", "اسم المعرض", "رقم المعرض", "where", "showroom"]))
+        {
+            string verifiedAr = top.Showroom.IsVerified ? "وموثّق على سيارتي" : "ومسجّل على سيارتي";
+            return (
+                $"موجودة عد {top.Showroom.NameAr} بمحافظة {top.Showroom.GovernorateAr} منطقة {top.Showroom.DistrictAr}، {verifiedAr}، وتكدر تتصل بيهم مباشرة من صفحة السيارة.",
+                $"It's at {top.Showroom.NameEn} in {top.Showroom.DistrictEn}, {top.Showroom.GovernorateEn}. Tap the car card to call directly.");
+        }
+
+        // 5. Specs / Engine / Import question ("شنو مواصفاتها؟", "وارد شنو؟", "محركها؟")
+        if (ContainsAny(norm, ["مواصفاتها", "وارد شنو", "شنو وارد", "محركها", "سلندر", "specs", "engine"]))
+        {
+            return (
+                $"مواصفات {top.MakeAr} {model} موديل {top.Year}: {top.SpecAr}، محرك {top.EngineAr}، لونها {top.ColorAr}، {top.PlateAr}، و{top.PaintAr}.",
+                $"{top.Year} {top.MakeEn} {top.ModelEn}: {top.SpecEn}, {top.EngineEn}, {top.ColorEn}, {top.PlateEn}, {top.PaintEn}.");
+        }
+
+        // 6. Color question ("لونها شنو؟", "شنو الالوان الموجودة؟")
+        if (ContainsAny(norm, ["لونها شنو", "شنو لونها", "شنو الالوان", "الالوان الموجوده", "يا لون", "what color"]))
+        {
+            var colors = currentCars.Select(c => c.ColorAr).Distinct().Take(4).ToList();
+            string listAr = string.Join("، ", colors);
+            return (
+                currentCars.Count == 1
+                    ? $"هاي الـ {top.MakeAr} {model} لونها {top.ColorAr} خويه."
+                    : $"الألوان المتوفرة بهالنتائج هسه: {listAr}، وأول وحدة {top.MakeAr} {model} لونها {top.ColorAr}. يا لون تفضل أصفّيلك عليه؟",
+                $"Available color(s): {string.Join(", ", currentCars.Select(c => c.ColorEn).Distinct().Take(4))}.");
+        }
+
+        return null;
+    }
+
+    public (string ReplyAr, string ReplyEn) ComposeSpokenReply(RankerOutcome outcome, ParsedIraqiQuery q, bool isFollowUp = false)
     {
         var top = outcome.Cars.FirstOrDefault();
 
@@ -82,7 +169,28 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
             return ("هسه ماكو سيارات مطابقة، جرّب تغيّر السعر أو الموديل.", "No matching cars found right now.");
 
         string spokenModel = CleanModelForSpeech(top.ModelAr);
-        string dealSpoken = top.DealBadgeKey == "loqta" ? "وهذي لقطة أقل من السوق" : "وسعرها كلش عادل";
+        string dealSpoken = top.DealBadgeKey == "loqta" ? "وهاي لقطة أقل من السوق" : "وسعرها كلش عادل";
+
+        if (isFollowUp)
+        {
+            if (q.RefineCheaper)
+            {
+                string cheaperAr = count == 1
+                    ? $"أرخص خيار مناسب هسه خويه هي {top.MakeAr} {spokenModel} موديل {top.Year}، {top.PaintAr}، بسعر {top.PriceIraqiAr}، {dealSpoken}."
+                    : $"رتبتلك الأرخص خويه! بقن {count} سيارات، أرخص وحدة {top.MakeAr} {spokenModel} موديل {top.Year} بسعر {top.PriceIraqiAr}، {dealSpoken}.";
+                string cheaperEn = $"Sorted cheapest first — {count} option{(count == 1 ? "" : "s")}, starting with the {top.Year} {top.MakeEn} {top.ModelEn} at ${top.PriceUsd:N0}.";
+                return (cheaperAr, cheaperEn);
+            }
+
+            string followAr = count switch
+            {
+                1 => $"صفّيتلك البحث خويه، بقت سيارة وحدة مطابقة: {top.MakeAr} {spokenModel} موديل {top.Year}، {top.ColorAr}، {top.PaintAr}، بسعر {top.PriceIraqiAr}.",
+                2 => $"صفّيتلك النتائج خويه، بقن سيارتين، أول وحدة {top.MakeAr} {spokenModel} موديل {top.Year} بسعر {top.PriceIraqiAr}.",
+                _ => $"صفّيتلك النتائج حسب طلبك خويه، بقن {count} سيارات، أنظف وحدة {top.MakeAr} {spokenModel} موديل {top.Year} بسعر {top.PriceIraqiAr}."
+            };
+            string followEn = $"Updated your results to {count} car{(count == 1 ? "" : "s")}, led by the {top.Year} {top.MakeEn} {top.ModelEn} at ${top.PriceUsd:N0}.";
+            return (followAr, followEn);
+        }
 
         string replyAr = count switch
         {
@@ -102,4 +210,7 @@ public sealed class IraqiReplyComposer(IIraqiOntologyProvider ontology) : IIraqi
             .Replace("/", " ")
             .Replace("·", " ")
             .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    private static bool ContainsAny(string text, string[] terms) =>
+        terms.Any(t => text.Contains(ArabicTextNormalizer.Normalize(t), StringComparison.Ordinal));
 }

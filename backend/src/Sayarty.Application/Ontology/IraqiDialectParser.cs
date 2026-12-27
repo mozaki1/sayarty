@@ -32,18 +32,51 @@ public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) 
 
     public ParsedIraqiQuery MergeFollowUp(ParsedIraqiQuery previous, string followUpTranscript)
     {
-        var merged = previous.Clone();
-        var delta = Parse(followUpTranscript);
+        var merged = new ParsedIraqiQuery
+        {
+            RawTranscript = followUpTranscript ?? string.Empty,
+            MakeKeys = [.. previous.MakeKeys],
+            ModelKeys = [.. previous.ModelKeys],
+            MinYear = previous.MinYear,
+            MaxYear = previous.MaxYear,
+            ColorKey = previous.ColorKey,
+            BodyType = previous.BodyType,
+            MinPriceUsd = previous.MinPriceUsd,
+            MaxPriceUsd = previous.MaxPriceUsd,
+            ExactPriceUsd = previous.ExactPriceUsd,
+            ImportSpec = previous.ImportSpec,
+            PlateCityKey = previous.PlateCityKey,
+            RequireZeroPaint = previous.RequireZeroPaint,
+            RequireCleanChassis = previous.RequireCleanChassis,
+            RequireIntactAirbags = previous.RequireIntactAirbags,
+            RequireFloodFree = previous.RequireFloodFree,
+            IsNegotiable = previous.IsNegotiable,
+            AcceptsTradeIn = previous.AcceptsTradeIn,
+            PreferFuelEfficient = previous.PreferFuelEfficient,
+            PreferFamilyFriendly = previous.PreferFamilyFriendly,
+            PreferLoqta = previous.PreferLoqta,
+            RefineCheaper = previous.RefineCheaper,
+            RefineNewer = previous.RefineNewer,
+            MileageKm = previous.MileageKm
+        };
+        var delta = Parse(followUpTranscript ?? string.Empty);
 
         if (delta.ModelKeys.Count > 0)
         {
             merged.ModelKeys.Clear();
             merged.ModelKeys.AddRange(delta.ModelKeys);
-        }
-        if (delta.MakeKeys.Count > 0)
-        {
             merged.MakeKeys.Clear();
             merged.MakeKeys.AddRange(delta.MakeKeys);
+            merged.RefineCheaper = false;
+            merged.RefineNewer = false;
+        }
+        else if (delta.MakeKeys.Count > 0)
+        {
+            merged.ModelKeys.Clear();
+            merged.MakeKeys.Clear();
+            merged.MakeKeys.AddRange(delta.MakeKeys);
+            merged.RefineCheaper = false;
+            merged.RefineNewer = false;
         }
         if (delta.MinYear.HasValue) merged.MinYear = delta.MinYear;
         if (delta.MaxYear.HasValue) merged.MaxYear = delta.MaxYear;
@@ -190,8 +223,8 @@ public sealed partial class IraqiDialectParser(IIraqiOntologyProvider ontology) 
         if (ContainsAny(norm, ["عائليه", "عائله", "للعائله", "family"])) q.PreferFamilyFriendly = true;
         if (ContainsAny(norm, ["اقتصاديه", "اقتصادي", "تصرف قليل", "قليل بنزين", "هايبرد", "هجين", "4 سلندر", "fuel"])) q.PreferFuelEfficient = true;
         if (ContainsAny(norm, ["لقطه", "صيده", "سعر زين", "رخيصه", "deal"])) q.PreferLoqta = true;
-        if (ContainsAny(norm, ["ارخص شويه", "ماكو ارخص", "ارخص", "cheaper"])) q.RefineCheaper = true;
-        if (ContainsAny(norm, ["احدث", "موديل اعلى", "newer"])) q.RefineNewer = true;
+        if (ContainsAny(norm, ["ارخص شويه", "ماكو ارخص", "ارخص منها", "ارخص وحده", "اقل سعر", "انزل بالسعر", "ارخص", "cheaper"])) q.RefineCheaper = true;
+        if (ContainsAny(norm, ["احدث", "موديل اعلى", "موديل احدث", "newer"])) q.RefineNewer = true;
 
         if (q.ModelKeys.Count == 0)
         {

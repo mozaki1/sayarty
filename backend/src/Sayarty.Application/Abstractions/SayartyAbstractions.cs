@@ -60,7 +60,8 @@ public interface ISayartyRanker
 public interface IIraqiReplyComposer
 {
     (List<string> ChipsAr, List<string> ChipsEn) BuildUnderstoodChips(ParsedIraqiQuery query);
-    (string ReplyAr, string ReplyEn) ComposeSpokenReply(RankerOutcome outcome, ParsedIraqiQuery query);
+    (string ReplyAr, string ReplyEn) ComposeSpokenReply(RankerOutcome outcome, ParsedIraqiQuery query, bool isFollowUp = false);
+    (string ReplyAr, string ReplyEn)? TryAnswerFollowUpQuestion(string followUpTranscript, IReadOnlyList<RankedCarDto> currentCars);
 }
 
 public interface IVoiceListingExtractor

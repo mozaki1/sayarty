@@ -196,6 +196,66 @@ public class SayartyCleanArchitectureTests
         Assert.True(logs.Count >= 2);
     }
 
+    [Fact]
+    public async Task FollowUp_Price_Question_Answers_Directly_Without_Resetting_Search_And_Shows_Brand_Chip()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var first = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "والله دا ادور على تويوتا",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        Assert.True(first.ExactMatch);
+        Assert.Contains("تويوتا", first.UnderstoodChipsAr);
+        Assert.True(first.Cars.Count >= 5);
+
+        var priceQa = await search.RefineAsync(new VoiceSearchRequest(
+            TranscriptText: "شقد سعرها هذي الله يخليك؟",
+            AudioBase64: null, AudioMimeType: null, SessionId: first.SessionId));
+
+        Assert.Equal(first.Cars.Count, priceQa.Cars.Count);
+        Assert.Contains("سعر", priceQa.SpokenReplyAr);
+        Assert.DoesNotContain("أي أكو وتدلل!", priceQa.SpokenReplyAr);
+    }
+
+    [Fact]
+    public async Task FollowUp_Cheaper_After_Single_LandCruiser_Relaxes_To_Cheaper_Toyotas()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var first = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "تويوتا لاندكروزر",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        Assert.Single(first.Cars);
+        int initialPrice = first.Cars[0].PriceUsd;
+
+        var cheaper = await search.RefineAsync(new VoiceSearchRequest(
+            TranscriptText: "ماكو أرخص شوية؟",
+            AudioBase64: null, AudioMimeType: null, SessionId: first.SessionId));
+
+        Assert.NotEmpty(cheaper.Cars);
+        Assert.All(cheaper.Cars, c => Assert.True(c.PriceUsd < initialPrice));
+        Assert.Contains("الأرخص", cheaper.SpokenReplyAr);
+    }
+
+    [Fact]
+    public async Task FollowUp_Unrecognized_Noise_Keeps_Cars_Instead_Of_Repeating_Initial_Search()
+    {
+        var (search, _, _, _) = CreateUseCases();
+
+        var first = await search.SearchAsync(new VoiceSearchRequest(
+            TranscriptText: "سيارة عائلية",
+            AudioBase64: null, AudioMimeType: null, SessionId: null));
+
+        var noise = await search.RefineAsync(new VoiceSearchRequest(
+            TranscriptText: "حدد اللون",
+            AudioBase64: null, AudioMimeType: null, SessionId: first.SessionId));
+
+        Assert.Equal(first.Cars.Count, noise.Cars.Count);
+        Assert.Contains("ما فهمت التعديل", noise.SpokenReplyAr);
+    }
+
     private sealed class StubVoiceProvider(string fakeTranscript) : IMultimodalVoiceProvider
     {
         public bool IsConfigured => true;

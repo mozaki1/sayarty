@@ -17,6 +17,7 @@ import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { colors } from '../theme/colors';
 import { AppLang, RankedCarDto, VoiceListingDraftResponse } from '../types/sayarty';
+import { stopIraqiSpeech } from '../utils/iraqiSpeaker';
 
 interface Props {
   lang: AppLang;
@@ -52,6 +53,7 @@ export function SellByVoiceScreen({ lang, serverVoiceAiReady, onPublished }: Pro
 
   async function handleMicPress() {
     if (loading) return;
+    stopIraqiSpeech();
 
     if (useBrowserFallback) {
       if (isWebListening) {
