@@ -93,20 +93,15 @@ public sealed class SqliteCarCatalogRepository : ICarCatalogRepository
                 cmd.ExecuteNonQuery();
             }
 
-            using var countCmd = conn.CreateCommand();
-            countCmd.CommandText = "SELECT COUNT(*) FROM car_listings;";
-            long count = (long)(countCmd.ExecuteScalar() ?? 0L);
-
-            if (count == 0)
+            // Always keep the 21 curated seed rows synced with latest exact-model showroom photos & clean titles,
+            // while preserving all user/dealer-published cars (IQ-CAR-100..999) completely untouched!
+            var seed = IraqiSeedCatalog.CreateScoredSeed(cleanlinessScorer, fairPriceEngine);
+            using var tx = conn.BeginTransaction();
+            foreach (var car in seed)
             {
-                var seed = IraqiSeedCatalog.CreateScoredSeed(cleanlinessScorer, fairPriceEngine);
-                using var tx = conn.BeginTransaction();
-                foreach (var car in seed)
-                {
-                    InsertRow(conn, tx, car);
-                }
-                tx.Commit();
+                InsertRow(conn, tx, car);
             }
+            tx.Commit();
         }
     }
 

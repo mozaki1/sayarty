@@ -322,6 +322,7 @@ export function ResultsScreen({
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => {
             const thumbUri = resolveMediaUrl(item.photoUrls?.[0]);
+            const photoCount = item.photoUrls?.length ?? 0;
             return (
             <Pressable onPress={() => onSelectCar(item)} style={styles.carCard}>
               <View style={styles.carMainRow}>
@@ -334,6 +335,12 @@ export function ResultsScreen({
                   <View style={styles.yearBadge}>
                     <Text style={styles.yearBadgeText}>{item.year}</Text>
                   </View>
+                  {photoCount > 1 && (
+                    <View style={styles.photoCountBadge}>
+                      <Ionicons name="images-outline" size={10} color="#FFFFFF" />
+                      <Text style={styles.photoCountText}>{photoCount}</Text>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.carInfo}>
@@ -527,6 +534,23 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#FFFFFF',
   },
+  photoCountBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  photoCountText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
   carInfo: { flex: 1, gap: 5 },
   titlePriceRow: {
     flexDirection: 'row',
@@ -583,6 +607,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
     backgroundColor: colors.surfaceAlt,
     paddingHorizontal: 13,
     paddingVertical: 8,

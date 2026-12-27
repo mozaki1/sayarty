@@ -156,7 +156,7 @@ public static class IraqiSeedCatalog
             new()
             {
                 Id = "IQ-CAR-012", MakeKey = "chrysler", MakeAr = "كرايسلر", MakeEn = "Chrysler",
-                ModelKey = "300", ModelAr = "كرايسلر (أوباما)", ModelEn = "Chrysler 300", Trim = "300S",
+                ModelKey = "300", ModelAr = "300 (أوباما)", ModelEn = "300", Trim = "300S",
                 Year = 2020, ColorKey = "black", ColorAr = "أسود", ColorEn = "Black",
                 BodyType = BodyType.Sedan, PriceUsd = 18500, IsNegotiable = true, AcceptsTradeIn = true,
                 ImportSpec = ImportSpec.Us, PlateCityKey = "baghdad", PlateAr = "رقم بغداد", PlateEn = "Baghdad Plate",
@@ -228,7 +228,7 @@ public static class IraqiSeedCatalog
             new()
             {
                 Id = "IQ-CAR-018", MakeKey = "jeep", MakeAr = "جيب", MakeEn = "Jeep",
-                ModelKey = "grand_cherokee", ModelAr = "جيب لاريدو / شيروكي", ModelEn = "Grand Cherokee", Trim = "Laredo 4x4",
+                ModelKey = "grand_cherokee", ModelAr = "لاريدو / شيروكي", ModelEn = "Grand Cherokee", Trim = "Laredo 4x4",
                 Year = 2021, ColorKey = "grey", ColorAr = "رمادي", ColorEn = "Grey",
                 BodyType = BodyType.Suv, PriceUsd = 26800, IsNegotiable = true, AcceptsTradeIn = true,
                 ImportSpec = ImportSpec.Us, PlateCityKey = "baghdad", PlateAr = "رقم بغداد", PlateEn = "Baghdad Plate",
@@ -284,10 +284,10 @@ public static class IraqiSeedCatalog
             car.ApplyValuation(clean, valuation.EstimatedFairPriceUsd, valuation.Badge);
         }
 
-        // Attach photorealistic showroom photos served directly from Sayarty.Api (/cars/*.png)
+        // Attach full 4-photo showroom gallery served directly from Sayarty.Api (/cars/*.jpg)
         return cars.Select(c =>
         {
-            var photo = ResolveShowroomPhoto(c.ModelKey, c.ColorKey, c.BodyType);
+            var gallery = ResolveShowroomGallery(c.ModelKey, c.ColorKey, c.BodyType);
             var copy = new CarListing
             {
                 Id = c.Id, MakeKey = c.MakeKey, MakeAr = c.MakeAr, MakeEn = c.MakeEn,
@@ -303,23 +303,54 @@ public static class IraqiSeedCatalog
                 ChassisClean = c.ChassisClean, AirbagsIntact = c.AirbagsIntact, FloodFree = c.FloodFree,
                 ConditionSummaryAr = c.ConditionSummaryAr, ConditionSummaryEn = c.ConditionSummaryEn,
                 Showroom = c.Showroom, ListedAtUtc = c.ListedAtUtc,
-                PhotoUrls = [photo]
+                PhotoUrls = gallery
             };
             copy.ApplyValuation(c.CleanlinessScore, c.EstimatedFairPriceUsd, c.DealBadge);
             return copy;
         }).ToList();
     }
 
+    public static string[] ResolveShowroomGallery(string modelKey, string colorKey, BodyType bodyType)
+    {
+        string front = ResolveShowroomPhoto(modelKey, colorKey, bodyType);
+        bool isDark = colorKey is "black" or "grey" or "blue";
+
+        string rear = bodyType switch
+        {
+            BodyType.Pickup => "/cars/gallery-pickup-rear.jpg",
+            BodyType.Suv => isDark ? "/cars/gallery-suv-rear-dark.jpg" : "/cars/gallery-suv-rear-white.jpg",
+            _ => isDark ? "/cars/gallery-sedan-rear-dark.jpg" : "/cars/gallery-sedan-rear-light.jpg"
+        };
+
+        string cockpit = modelKey is "land_cruiser" or "prado" or "patrol" or "tahoe" or "santafe" or "sorento" or "grand_cherokee" or "lx570"
+            ? "/cars/gallery-interior-luxury.jpg"
+            : "/cars/gallery-interior-sport.jpg";
+
+        return [front, rear, cockpit, "/cars/gallery-seats-rear.jpg"];
+    }
+
     public static string ResolveShowroomPhoto(string modelKey, string colorKey, BodyType bodyType) => modelKey switch
     {
-        "land_cruiser" or "prado" or "patrol" or "lx570" => "/cars/land-cruiser-white.jpg",
-        "tucson" or "rav4" => "/cars/tucson-white.jpg",
-        "sportage" => "/cars/sportage-white.jpg",
-        "santafe" or "grand_cherokee" => "/cars/santafe-grey.jpg",
-        "tahoe" or "sorento" => "/cars/tahoe-black.jpg",
-        "charger" or "challenger" or "300" => "/cars/charger-black.jpg",
-        "camry" or "corolla" or "sonata" => "/cars/camry-white.jpg",
+        "land_cruiser" or "lx570" => "/cars/land-cruiser-white.jpg",
+        "prado" => "/cars/prado-white.jpg",
+        "patrol" => "/cars/patrol-white.jpg",
+        "rav4" => "/cars/rav4-silver.jpg",
+        "camry" => "/cars/camry-white.jpg",
+        "corolla" => "/cars/corolla-white.jpg",
         "hilux" => "/cars/hilux-white.jpg",
+        "tucson" => "/cars/tucson-white.jpg",
+        "santafe" => "/cars/santafe-grey.jpg",
+        "elantra" => "/cars/elantra-black.jpg",
+        "sonata" => "/cars/sonata-white.jpg",
+        "sportage" => "/cars/sportage-white.jpg",
+        "sorento" => "/cars/sorento-black.jpg",
+        "cerato" => "/cars/cerato-blue.jpg",
+        "k5" => "/cars/k5-grey.jpg",
+        "charger" or "challenger" => "/cars/charger-black.jpg",
+        "300" => "/cars/chrysler300-black.jpg",
+        "tahoe" => "/cars/tahoe-black.jpg",
+        "sentra" or "altima" or "malibu" => "/cars/sentra-silver.jpg",
+        "grand_cherokee" => "/cars/cherokee-grey.jpg",
         _ => bodyType switch
         {
             BodyType.Pickup => "/cars/hilux-white.jpg",

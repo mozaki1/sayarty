@@ -55,7 +55,7 @@ public sealed class VoiceListingUseCase(
 
         string[] photos = uploadedPhotos is { Length: > 0 }
             ? uploadedPhotos
-            : [PickDefaultShowroomPhoto(modelDef.ModelKey, modelDef.DefaultBodyType)];
+            : PickDefaultShowroomGallery(modelDef.ModelKey, colorDef.Key, modelDef.DefaultBodyType);
 
         var car = new CarListing
         {
@@ -125,16 +125,44 @@ public sealed class VoiceListingUseCase(
         return ranker.MapToDto(car, ranker.ComputeScore(car, new ParsedIraqiQuery(), DateTimeOffset.UtcNow));
     }
 
+    private static string[] PickDefaultShowroomGallery(string modelKey, string colorKey, BodyType bodyType)
+    {
+        string front = PickDefaultShowroomPhoto(modelKey, bodyType);
+        bool isDark = colorKey is "black" or "grey" or "blue";
+        string rear = bodyType switch
+        {
+            BodyType.Pickup => "/cars/gallery-pickup-rear.jpg",
+            BodyType.Suv => isDark ? "/cars/gallery-suv-rear-dark.jpg" : "/cars/gallery-suv-rear-white.jpg",
+            _ => isDark ? "/cars/gallery-sedan-rear-dark.jpg" : "/cars/gallery-sedan-rear-light.jpg"
+        };
+        string cockpit = modelKey is "land_cruiser" or "prado" or "patrol" or "tahoe" or "santafe" or "sorento" or "grand_cherokee" or "lx570"
+            ? "/cars/gallery-interior-luxury.jpg"
+            : "/cars/gallery-interior-sport.jpg";
+        return [front, rear, cockpit, "/cars/gallery-seats-rear.jpg"];
+    }
+
     private static string PickDefaultShowroomPhoto(string modelKey, BodyType bodyType) => modelKey switch
     {
-        "land_cruiser" or "prado" or "patrol" or "lx570" => "/cars/land-cruiser-white.jpg",
-        "tucson" or "rav4" => "/cars/tucson-white.jpg",
-        "sportage" => "/cars/sportage-white.jpg",
-        "santafe" or "grand_cherokee" => "/cars/santafe-grey.jpg",
-        "tahoe" or "sorento" => "/cars/tahoe-black.jpg",
-        "charger" or "challenger" or "300" => "/cars/charger-black.jpg",
-        "camry" or "corolla" or "sonata" => "/cars/camry-white.jpg",
+        "land_cruiser" or "lx570" => "/cars/land-cruiser-white.jpg",
+        "prado" => "/cars/prado-white.jpg",
+        "patrol" => "/cars/patrol-white.jpg",
+        "rav4" => "/cars/rav4-silver.jpg",
+        "camry" => "/cars/camry-white.jpg",
+        "corolla" => "/cars/corolla-white.jpg",
         "hilux" => "/cars/hilux-white.jpg",
+        "tucson" => "/cars/tucson-white.jpg",
+        "santafe" => "/cars/santafe-grey.jpg",
+        "elantra" => "/cars/elantra-black.jpg",
+        "sonata" => "/cars/sonata-white.jpg",
+        "sportage" => "/cars/sportage-white.jpg",
+        "sorento" => "/cars/sorento-black.jpg",
+        "cerato" => "/cars/cerato-blue.jpg",
+        "k5" => "/cars/k5-grey.jpg",
+        "charger" or "challenger" => "/cars/charger-black.jpg",
+        "300" => "/cars/chrysler300-black.jpg",
+        "tahoe" => "/cars/tahoe-black.jpg",
+        "sentra" or "altima" or "malibu" => "/cars/sentra-silver.jpg",
+        "grand_cherokee" => "/cars/cherokee-grey.jpg",
         _ => bodyType switch
         {
             BodyType.Pickup => "/cars/hilux-white.jpg",
