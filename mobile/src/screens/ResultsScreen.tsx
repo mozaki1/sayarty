@@ -146,8 +146,8 @@ export function ResultsScreen({
     try {
       const ok = await startRecording({
         autoStopOnSilence: handsFreeEnabled || triggeredAutomatically,
-        silenceMs: 1500,
-        maxNoSpeechMs: triggeredAutomatically ? 6500 : 8000,
+        silenceMs: 950,
+        maxNoSpeechMs: triggeredAutomatically ? 6000 : 7500,
         onSpeechDetected: () => {
           heardSpeechRef.current = true;
         },

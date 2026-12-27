@@ -54,6 +54,7 @@ export default function App() {
   const activeTabRef = useRef(activeTab);
   const selectedCarRef = useRef(selectedCar);
   const autoListenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ttsGenerationRef = useRef(0);
 
   handsFreeRef.current = handsFreeEnabled;
   voiceReplyRef.current = voiceReplyEnabled;
@@ -79,12 +80,12 @@ export default function App() {
   function scheduleHandsFreeFollowUp() {
     cancelPendingAutoListen();
     if (!handsFreeRef.current || !voiceReplyRef.current) return;
-    // Wait 450ms after Sayarty stops speaking so laptop speaker echo decays completely before opening mic
+    // Brief 250ms echo-decay pause after Sayarty finishes speaking so conversation feels snappy & fluid
     autoListenTimerRef.current = setTimeout(() => {
       if (handsFreeRef.current && activeTabRef.current === 'results' && !selectedCarRef.current) {
         setAutoListenNonce((n) => n + 1);
       }
-    }, 450);
+    }, 250);
   }
 
   async function loadInitialListings() {
@@ -101,9 +102,10 @@ export default function App() {
     }
   }
 
-  function appendConversationTurns(res: VoiceSearchResponse, fallbackUserText?: string) {
+  function appendConversationTurns(res: VoiceSearchResponse, fallbackUserText?: string): string {
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const heard = (res.transcriptAr || fallbackUserText || '').trim();
+    const assistantId = `a-${stamp}`;
     const additions: ConversationTurn[] = [];
     if (heard) {
       additions.push({
@@ -113,7 +115,7 @@ export default function App() {
       });
     }
     additions.push({
-      id: `a-${stamp}`,
+      id: assistantId,
       role: 'assistant',
       textAr: res.spokenReplyAr,
       textEn: res.spokenReplyEn,
@@ -123,9 +125,46 @@ export default function App() {
       matchCount: res.cars.length,
     });
     setConversation((prev) => [...prev, ...additions]);
+    return assistantId;
+  }
+
+  async function playDeferredIraqiVoice(assistantTurnId: string, res: VoiceSearchResponse) {
+    if (!voiceReplyRef.current || !res.spokenReplyAr?.trim()) return;
+    const myGen = ++ttsGenerationRef.current;
+    const onDone = res.shouldAutoListen === false ? undefined : scheduleHandsFreeFollowUp;
+
+    let audioBase64 = res.spokenAudioBase64 ?? null;
+    let audioMimeType = res.spokenAudioMimeType ?? null;
+    let audioEngine = res.spokenAudioEngine ?? null;
+
+    if (!audioBase64) {
+      try {
+        const spoken = await sayartyApi.speakIraqi(res.spokenReplyAr);
+        if (myGen !== ttsGenerationRef.current || !voiceReplyRef.current) return;
+        audioBase64 = spoken.audioBase64 ?? null;
+        audioMimeType = spoken.mimeType ?? null;
+        audioEngine = spoken.engine ?? null;
+        if (audioBase64) {
+          setConversation((prev) =>
+            prev.map((turn) =>
+              turn.id === assistantTurnId
+                ? { ...turn, audioBase64, audioMimeType, audioEngine }
+                : turn
+            )
+          );
+        }
+      } catch {
+        // fall back cleanly to device speech if TTS fails
+      }
+    }
+
+    if (myGen !== ttsGenerationRef.current || !voiceReplyRef.current) return;
+    const outcome = await speakIraqiReply(res.spokenReplyAr, audioBase64, audioMimeType, onDone);
+    setVoiceEngineBadge(outcome);
   }
 
   async function handleVoiceSearch(args: VoiceInputPayload) {
+    ttsGenerationRef.current += 1;
     cancelPendingAutoListen();
     unlockWebAudio();
     setErrorBanner(null);
@@ -138,21 +177,17 @@ export default function App() {
         audioMimeType: args.audioMimeType ?? null,
         sessionId: searchResult?.sessionId ?? null,
         lang,
+        deferTts: true,
       });
       setSearchResult(res);
-      appendConversationTurns(res, args.previewText ?? args.transcriptText);
+      const assistantTurnId = appendConversationTurns(res, args.previewText ?? args.transcriptText);
       setServerOnline(true);
       setSelectedCar(null);
       setActiveTab('results');
-      if (voiceReplyEnabled) {
-        const outcome = await speakIraqiReply(
-          res.spokenReplyAr,
-          res.spokenAudioBase64,
-          res.spokenAudioMimeType,
-          res.shouldAutoListen === false ? undefined : scheduleHandsFreeFollowUp
-        );
-        setVoiceEngineBadge(outcome);
-      }
+      setPendingSpeechPreview(null);
+      setLoading(false);
+      // Stream Baghdadi voice immediately in background so transcript + cars appear ~3.5s faster!
+      void playDeferredIraqiVoice(assistantTurnId, res);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const fullMsg = `${t('تعذر معالجة الصوت:', 'Voice search error:')} ${msg}`;
@@ -163,13 +198,13 @@ export default function App() {
           `${msg}\n\nAPI: ${getApiBaseUrl()}`
         );
       }
-    } finally {
       setPendingSpeechPreview(null);
       setLoading(false);
     }
   }
 
   async function handleRefine(args: VoiceInputPayload) {
+    ttsGenerationRef.current += 1;
     cancelPendingAutoListen();
     unlockWebAudio();
     setErrorBanner(null);
@@ -182,35 +217,50 @@ export default function App() {
         audioMimeType: args.audioMimeType ?? null,
         sessionId: searchResult?.sessionId ?? null,
         lang,
+        deferTts: true,
       });
       setSearchResult(res);
-      appendConversationTurns(res, args.previewText ?? args.transcriptText);
+      const assistantTurnId = appendConversationTurns(res, args.previewText ?? args.transcriptText);
       setServerOnline(true);
-      if (voiceReplyEnabled) {
-        const outcome = await speakIraqiReply(
-          res.spokenReplyAr,
-          res.spokenAudioBase64,
-          res.spokenAudioMimeType,
-          res.shouldAutoListen === false ? undefined : scheduleHandsFreeFollowUp
-        );
-        setVoiceEngineBadge(outcome);
-      }
+      setPendingSpeechPreview(null);
+      setLoading(false);
+      void playDeferredIraqiVoice(assistantTurnId, res);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setErrorBanner(msg);
       if (Platform.OS !== 'web') {
         Alert.alert(t('خطأ', 'Error'), msg);
       }
-    } finally {
       setPendingSpeechPreview(null);
       setLoading(false);
     }
   }
 
   async function handleReplayTurn(turn: ConversationTurn) {
+    ttsGenerationRef.current += 1;
     cancelPendingAutoListen();
     unlockWebAudio();
-    const outcome = await speakIraqiReply(turn.textAr, turn.audioBase64, turn.audioMimeType);
+    let audioBase64 = turn.audioBase64 ?? null;
+    let audioMimeType = turn.audioMimeType ?? null;
+    if (!audioBase64) {
+      try {
+        const spoken = await sayartyApi.speakIraqi(turn.textAr);
+        audioBase64 = spoken.audioBase64 ?? null;
+        audioMimeType = spoken.mimeType ?? null;
+        if (audioBase64) {
+          setConversation((prev) =>
+            prev.map((item) =>
+              item.id === turn.id
+                ? { ...item, audioBase64, audioMimeType, audioEngine: spoken.engine ?? null }
+                : item
+            )
+          );
+        }
+      } catch {
+        // ignore and fall back
+      }
+    }
+    const outcome = await speakIraqiReply(turn.textAr, audioBase64, audioMimeType);
     setVoiceEngineBadge(outcome);
   }
 

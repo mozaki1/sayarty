@@ -58,7 +58,7 @@ public static class DependencyInjection
             // Prefer Gemini Baghdadi Iraqi TTS when GEMINI_API_KEY is present (natural colloquial street accent!)
             if (!string.IsNullOrWhiteSpace(geminiKey))
             {
-                var ttsModel = configuration["VoiceAi:TtsModel"] ?? "gemini-3.8-flash-tts";
+                var ttsModel = configuration["VoiceAi:TtsModel"] ?? "gemini-3.8-flash-lite-tts";
                 var ttsVoice = configuration["VoiceAi:GeminiVoiceName"] ?? "Charon";
                 return new GeminiIraqiTtsProvider(factory, geminiKey, ttsModel, ttsVoice);
             }

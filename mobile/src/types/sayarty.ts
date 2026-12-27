@@ -69,6 +69,13 @@ export interface VoiceSearchRequest {
   audioMimeType?: string | null;
   sessionId?: string | null;
   lang: AppLang;
+  deferTts?: boolean;
+}
+
+export interface VoiceSpeakResponse {
+  audioBase64?: string | null;
+  mimeType?: string | null;
+  engine?: string | null;
 }
 
 export interface VoiceSearchResponse {

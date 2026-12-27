@@ -341,12 +341,14 @@ public class SayartyCleanArchitectureTests
     {
         public bool IsConfigured => false;
         public Task<BrainDecision?> UnderstandTurnAsync(
-            string userTranscriptAr,
+            string? userTranscriptAr,
             bool isFollowUp,
             ParsedIraqiQuery? activeQuery,
             IReadOnlyList<ConversationHistoryTurn> recentHistory,
             IReadOnlyList<RankedCarDto> currentCars,
             IReadOnlyList<Domain.Entities.CarListing> catalog,
+            string? audioBase64 = null,
+            string? audioMimeType = null,
             CancellationToken ct = default)
             => Task.FromResult<BrainDecision?>(null);
     }

@@ -6,6 +6,7 @@ import {
   VoiceListingDraftResponse,
   VoiceSearchRequest,
   VoiceSearchResponse,
+  VoiceSpeakResponse,
 } from '../types/sayarty';
 
 /**
@@ -72,6 +73,12 @@ export const sayartyApi = {
     requestJson<VoiceSearchResponse>('/api/v1/voice/refine', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  speakIraqi: (textAr: string) =>
+    requestJson<VoiceSpeakResponse>('/api/v1/voice/speak', {
+      method: 'POST',
+      body: JSON.stringify({ textAr }),
     }),
 
   createVoiceListingDraft: (payload: VoiceListingDraftRequest) =>

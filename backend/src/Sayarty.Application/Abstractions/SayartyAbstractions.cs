@@ -85,23 +85,26 @@ public sealed record BrainDecision(
     bool? RefineNewer,
     List<string>? HighlightCarIds,
     string? NaturalBaghdadiReplyAr,
-    string? NaturalReplyEn
+    string? NaturalReplyEn,
+    string? TranscriptAr = null
 );
 
 /// <summary>
 /// Closed server-side Iraqi conversational understanding port (DIP).
-/// Grounded strictly in the real catalog & active session history — never exposes keys to mobile!
+/// Supports single-call multimodal Audio-In -> Iraqi JSON-Out (saves an entire LLM round-trip!).
 /// </summary>
 public interface IIraqiConversationBrain
 {
     bool IsConfigured { get; }
     Task<BrainDecision?> UnderstandTurnAsync(
-        string userTranscriptAr,
+        string? userTranscriptAr,
         bool isFollowUp,
         ParsedIraqiQuery? activeQuery,
         IReadOnlyList<ConversationHistoryTurn> recentHistory,
         IReadOnlyList<RankedCarDto> currentCars,
         IReadOnlyList<CarListing> catalog,
+        string? audioBase64 = null,
+        string? audioMimeType = null,
         CancellationToken ct = default);
 }
 

@@ -8,7 +8,16 @@ public sealed record VoiceSearchRequest(
     string? AudioBase64,
     string? AudioMimeType,
     string? SessionId,
-    string Lang = "ar"
+    string Lang = "ar",
+    bool DeferTts = false
+);
+
+public sealed record VoiceSpeakRequest(string TextAr);
+
+public sealed record VoiceSpeakResponse(
+    string? AudioBase64,
+    string? MimeType,
+    string? Engine
 );
 
 public sealed record RankedCarDto(

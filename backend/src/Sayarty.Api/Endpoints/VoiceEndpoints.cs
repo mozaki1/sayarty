@@ -64,6 +64,25 @@ public static class VoiceEndpoints
             }
         });
 
+        group.MapPost("/voice/speak", async (
+            VoiceSpeakRequest req,
+            IIraqiVoiceSynthesizer synthesizer,
+            CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.TextAr) || !synthesizer.IsConfigured)
+                return Results.Ok(new VoiceSpeakResponse(null, null, null));
+
+            try
+            {
+                var audio = await synthesizer.SynthesizeIraqiAudioAsync(req.TextAr, ct);
+                return Results.Ok(new VoiceSpeakResponse(audio?.Base64Data, audio?.MimeType, audio?.EngineLabel));
+            }
+            catch (HttpRequestException ex)
+            {
+                return Results.Problem(title: "Voice TTS Upstream Error", detail: ex.Message, statusCode: 502);
+            }
+        });
+
         return group;
     }
 }

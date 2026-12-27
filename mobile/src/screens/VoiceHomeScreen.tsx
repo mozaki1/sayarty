@@ -128,8 +128,8 @@ export function VoiceHomeScreen({
         updateCaption('');
         const ok = await startRecording({
           autoStopOnSilence: handsFreeEnabled,
-          silenceMs: 1500,
-          maxNoSpeechMs: 8000,
+          silenceMs: 950,
+          maxNoSpeechMs: 7500,
           onAutoStop: (audio) => {
             const preview = liveCaptionRef.current.trim() || undefined;
             stopLiveCaption();
