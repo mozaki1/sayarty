@@ -154,10 +154,6 @@ export function VoiceHomeScreen({
           }
           return;
         }
-        // Arabic-only live caption while recording (strictly drops any English fallback gibberish!)
-        if (Platform.OS === 'web' && webSpeechSupported) {
-          startLiveCaption((partial) => updateCaption(partial));
-        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setVoiceNote(msg);
@@ -261,7 +257,7 @@ export function VoiceHomeScreen({
       <ConversationThread
         lang={lang}
         turns={conversation}
-        liveTranscript={activeListening ? liveCaption : pendingSpeechPreview}
+        liveTranscript={activeListening ? (useBrowserFallback ? liveCaption : null) : pendingSpeechPreview}
         recordingSeconds={isRecording ? recordingSec : undefined}
         isListening={activeListening}
         isProcessing={loading}

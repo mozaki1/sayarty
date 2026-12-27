@@ -173,10 +173,6 @@ export function ResultsScreen({
         }
         return;
       }
-
-      if (Platform.OS === 'web' && webSpeechSupported) {
-        startLiveCaption((partial) => updateCaption(partial));
-      }
     } catch {
       setIsAutoListening(false);
     }
@@ -229,7 +225,7 @@ export function ResultsScreen({
           <ConversationThread
             lang={lang}
             turns={conversation}
-            liveTranscript={activeListening ? liveCaption : pendingSpeechPreview}
+            liveTranscript={activeListening ? (useBrowserFallback ? liveCaption : null) : pendingSpeechPreview}
             recordingSeconds={isRecording ? recordingSec : undefined}
             isListening={activeListening}
             isAutoListening={isAutoListening}
