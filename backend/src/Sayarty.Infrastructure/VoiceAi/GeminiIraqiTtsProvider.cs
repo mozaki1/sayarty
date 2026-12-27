@@ -26,10 +26,8 @@ public sealed partial class GeminiIraqiTtsProvider(
             return null;
 
         string spokenBaghdadi = PrepareBaghdadiScript(iraqiText);
-        string directedPrompt =
-            "Say the following Arabic sentence ONCE only in a warm, natural, casual Baghdadi Iraqi Arabic street accent " +
-            "(لهجة عراقية بغدادية عامية طبيعية، مطلقاً مو فصحى). Do not repeat it and do not read this instruction:\n" +
-            spokenBaghdadi;
+        // Gemini 3.8 TTS treats [...] tags as silent style/accent stage directions — zero English is spoken aloud!
+        string directedPrompt = $"[warm casual Baghdadi Iraqi Arabic street accent] {spokenBaghdadi}";
 
         string url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={Uri.EscapeDataString(apiKey!)}";
 
@@ -94,7 +92,8 @@ public sealed partial class GeminiIraqiTtsProvider(
             .Replace("2024", "ألفين وأربعة وعشرين")
             .Replace("2025", "ألفين وخمسة وعشرين")
             .Replace("2026", "ألفين وستة وعشرين")
-            .Replace("أي أكو وتدلل خوية", "إي أكو وتدلل خوية")
+            .Replace("أي أكو وتدلل خوية", "إي أكو وتدلل خويه")
+            .Replace("وهذي", "وهاي")
             .Replace("لكيتلك", "لگيتلك")
             .Replace("كولّي", "گولّي")
             .Replace("لقطة", "لگطة");
