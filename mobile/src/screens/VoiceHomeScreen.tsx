@@ -11,17 +11,27 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ConversationThread } from '../components/ConversationThread';
 import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { colors } from '../theme/colors';
-import { AppLang } from '../types/sayarty';
+import { AppLang, ConversationTurn } from '../types/sayarty';
 import { unlockWebAudio } from '../utils/iraqiSpeaker';
 
 interface Props {
   lang: AppLang;
   loading: boolean;
   serverVoiceAiReady: boolean;
-  onVoiceSearch: (args: { transcriptText?: string; audioBase64?: string; audioMimeType?: string }) => Promise<void>;
+  conversation: ConversationTurn[];
+  pendingSpeechPreview?: string | null;
+  onVoiceSearch: (args: {
+    transcriptText?: string;
+    audioBase64?: string;
+    audioMimeType?: string;
+    previewText?: string;
+  }) => Promise<void>;
+  onReplayTurn: (turn: ConversationTurn) => void;
+  onClearConversation: () => void;
 }
 
 const IRAQI_EXAMPLES = [
@@ -39,11 +49,28 @@ const IRAQI_EXAMPLES = [
   },
 ];
 
-export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSearch }: Props) {
+export function VoiceHomeScreen({
+  lang,
+  loading,
+  serverVoiceAiReady,
+  conversation,
+  pendingSpeechPreview,
+  onVoiceSearch,
+  onReplayTurn,
+  onClearConversation,
+}: Props) {
   const { isRecording, startRecording, stopAndEncodeBase64 } = useVoiceRecorder();
-  const { supported: webSpeechSupported, isWebListening, startWebSpeech, stopWebSpeech } = useBrowserIraqiSpeech();
+  const {
+    supported: webSpeechSupported,
+    isWebListening,
+    startWebSpeech,
+    stopWebSpeech,
+    startLiveCaption,
+    stopLiveCaption,
+  } = useBrowserIraqiSpeech();
   const [typedQuery, setTypedQuery] = useState('');
   const [voiceLang, setVoiceLang] = useState<'ar-IQ' | 'en-US'>('ar-IQ');
+  const [liveCaption, setLiveCaption] = useState('');
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
 
@@ -61,29 +88,41 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
         stopWebSpeech();
         return;
       }
+      setLiveCaption('');
       startWebSpeech(
         voiceLang,
         (transcript) => {
           setTypedQuery(transcript);
-          setVoiceNote(t(`سمعتك: «${transcript}»`, `Heard: "${transcript}"`));
-          void onVoiceSearch({ transcriptText: transcript });
+          setLiveCaption('');
+          void onVoiceSearch({ transcriptText: transcript, previewText: transcript });
         },
         (errMsg) => {
+          setLiveCaption('');
           setVoiceNote(errMsg);
-        }
+        },
+        (interim) => setLiveCaption(interim)
       );
       return;
     }
 
     if (!isRecording) {
       try {
+        setLiveCaption('');
         const ok = await startRecording();
         if (!ok) {
-          const msg = t('يرجى السماح بالمايكروفون للبحث بصوتك بالعراقي.', 'Please allow microphone access to search by Iraqi voice.');
+          const msg = t(
+            'يرجى السماح بالمايكروفون للبحث بصوتك بالعراقي.',
+            'Please allow microphone access to search by Iraqi voice.'
+          );
           setVoiceNote(msg);
           if (Platform.OS !== 'web') {
             Alert.alert(t('صلاحية المايكروفون', 'Microphone Permission'), msg);
           }
+          return;
+        }
+        // Best-effort live Arabic caption bubble while MediaRecorder captures high-accuracy audio for Gemini
+        if (Platform.OS === 'web' && webSpeechSupported) {
+          startLiveCaption('ar-IQ', (partial) => setLiveCaption(partial));
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -93,14 +132,27 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
       return;
     }
 
+    const previewSnapshot = liveCaption.trim() || undefined;
+    stopLiveCaption();
     try {
       const audio = await stopAndEncodeBase64();
+      setLiveCaption('');
       if (audio) {
-        await onVoiceSearch({ audioBase64: audio.base64, audioMimeType: audio.mimeType });
+        await onVoiceSearch({
+          audioBase64: audio.base64,
+          audioMimeType: audio.mimeType,
+          previewText: previewSnapshot,
+        });
       } else {
-        setVoiceNote(t('ما تم التقاط صوت — اضغط المايك واحچي ثانية أو ثانيتين ثم اضغط إيقاف.', 'No audio captured — tap Mic, speak 1–2s, then tap Stop.'));
+        setVoiceNote(
+          t(
+            'ما تم التقاط صوت — اضغط المايك واحچي ثانية أو ثانيتين ثم اضغط إيقاف.',
+            'No audio captured — tap Mic, speak 1–2s, then tap Stop.'
+          )
+        );
       }
     } catch (err) {
+      setLiveCaption('');
       const msg = err instanceof Error ? err.message : String(err);
       setVoiceNote(msg);
       if (Platform.OS !== 'web') Alert.alert(t('خطأ بالصوت', 'Voice Error'), msg);
@@ -111,7 +163,7 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
     unlockWebAudio();
     const trimmed = typedQuery.trim();
     if (!trimmed || loading) return;
-    await onVoiceSearch({ transcriptText: trimmed });
+    await onVoiceSearch({ transcriptText: trimmed, previewText: trimmed });
   }
 
   return (
@@ -147,7 +199,7 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
 
       <Text style={[styles.micHint, activeListening && { color: colors.danger }]}>
         {loading
-          ? t('جاري البحث في محرك «سيارتي»...', 'Searching Sayarty closed engine...')
+          ? t('جاري البحث والرد بصوت عراقي...', 'Searching & preparing Iraqi voice reply...')
           : activeListening
             ? useBrowserFallback
               ? t('أسمعك الآن... احچي بالعراقي!', 'Listening now... speak in Iraqi!')
@@ -171,6 +223,17 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
         </Pressable>
       )}
       {voiceNote && <Text style={styles.voiceNoteText}>{voiceNote}</Text>}
+
+      {/* Live Conversation Bubbles (appears as you speak and keeps your full voice chat history!) */}
+      <ConversationThread
+        lang={lang}
+        turns={conversation}
+        liveTranscript={activeListening ? liveCaption : pendingSpeechPreview}
+        isListening={activeListening}
+        isProcessing={loading}
+        onReplayTurn={onReplayTurn}
+        onClearConversation={onClearConversation}
+      />
 
       {/* Quick Iraqi Text Fallback (handy for quiet places or rapid testing) */}
       <View style={styles.inputRow}>
@@ -199,7 +262,7 @@ export function VoiceHomeScreen({ lang, loading, serverVoiceAiReady, onVoiceSear
             disabled={loading}
             onPress={() => {
               unlockWebAudio();
-              void onVoiceSearch({ transcriptText: ex.ar });
+              void onVoiceSearch({ transcriptText: ex.ar, previewText: ex.ar });
             }}
             style={({ pressed }) => [styles.exampleCard, pressed && { backgroundColor: colors.primaryLight }]}
           >
@@ -251,7 +314,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 10,
+    marginVertical: 8,
     shadowColor: '#000',
     shadowOpacity: 0.18,
     shadowRadius: 12,
@@ -265,6 +328,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.textMuted,
+    textAlign: 'center',
   },
   voiceNoteText: {
     fontSize: 12,
@@ -290,7 +354,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 6,
+    marginTop: 4,
   },
   input: {
     flex: 1,
@@ -314,7 +378,7 @@ const styles = StyleSheet.create({
   examplesBox: {
     width: '100%',
     gap: 8,
-    marginTop: 10,
+    marginTop: 6,
   },
   examplesHeader: {
     fontSize: 12,

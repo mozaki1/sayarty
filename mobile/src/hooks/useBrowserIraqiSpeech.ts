@@ -25,18 +25,21 @@ function getWebSpeechCtor(): SpeechCtor | null {
 }
 
 /**
- * Instant zero-key Iraqi Arabic (ar-IQ) live microphone recognizer for Chrome/Edge web testing
- * whenever the server's GEMINI_API_KEY is not yet configured.
+ * Browser Iraqi Arabic (ar-IQ) speech recognizer on Chrome/Edge:
+ * 1) Fallback mode when GEMINI_API_KEY is not configured.
+ * 2) Best-effort live real-time captions while MediaRecorder records audio for Gemini!
  */
 export function useBrowserIraqiSpeech() {
   const [isWebListening, setIsWebListening] = useState(false);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const captionRef = useRef<BrowserSpeechRecognition | null>(null);
   const supported = getWebSpeechCtor() !== null;
 
   function startWebSpeech(
     langCode: 'ar-IQ' | 'en-US',
     onTranscript: (text: string) => void,
-    onError: (message: string) => void
+    onError: (message: string) => void,
+    onInterim?: (partial: string) => void
   ) {
     const Ctor = getWebSpeechCtor();
     if (!Ctor) {
@@ -46,18 +49,20 @@ export function useBrowserIraqiSpeech() {
 
     const rec = new Ctor();
     rec.lang = langCode;
-    rec.interimResults = false;
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.continuous = false;
 
+    let finalText = '';
     rec.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript?.trim() ?? '';
-      setIsWebListening(false);
-      if (transcript) {
-        onTranscript(transcript);
-      } else {
-        onError('لم يتم سماع صوت واضح — جرّب مرة ثانية.');
+      const chunks: string[] = [];
+      for (let i = 0; i < event.results.length; i++) {
+        const piece = event.results[i]?.[0]?.transcript?.trim();
+        if (piece) chunks.push(piece);
       }
+      const combined = chunks.join(' ').trim();
+      finalText = combined;
+      if (combined) onInterim?.(combined);
     };
 
     rec.onerror = (event) => {
@@ -67,6 +72,9 @@ export function useBrowserIraqiSpeech() {
 
     rec.onend = () => {
       setIsWebListening(false);
+      if (finalText) {
+        onTranscript(finalText);
+      }
     };
 
     recognitionRef.current = rec;
@@ -75,8 +83,46 @@ export function useBrowserIraqiSpeech() {
   }
 
   function stopWebSpeech() {
-    recognitionRef.current?.stop();
+    try { recognitionRef.current?.stop(); } catch { /* ignore */ }
     setIsWebListening(false);
+  }
+
+  /**
+   * Non-blocking live caption stream while MediaRecorder captures high-accuracy audio for Gemini.
+   * Silently no-ops if unsupported or if a mic driver declines concurrent capture.
+   */
+  function startLiveCaption(langCode: 'ar-IQ' | 'en-US', onPartial: (text: string) => void) {
+    stopLiveCaption();
+    const Ctor = getWebSpeechCtor();
+    if (!Ctor) return;
+    try {
+      const rec = new Ctor();
+      rec.lang = langCode;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.continuous = true;
+      rec.onresult = (event) => {
+        const chunks: string[] = [];
+        for (let i = 0; i < event.results.length; i++) {
+          const piece = event.results[i]?.[0]?.transcript?.trim();
+          if (piece) chunks.push(piece);
+        }
+        const combined = chunks.join(' ').trim();
+        if (combined) onPartial(combined);
+      };
+      rec.onerror = () => {
+        // Silently ignore — Gemini MediaRecorder remains the source of truth
+      };
+      captionRef.current = rec;
+      rec.start();
+    } catch {
+      captionRef.current = null;
+    }
+  }
+
+  function stopLiveCaption() {
+    try { captionRef.current?.stop(); } catch { /* ignore */ }
+    captionRef.current = null;
   }
 
   return {
@@ -84,5 +130,7 @@ export function useBrowserIraqiSpeech() {
     isWebListening,
     startWebSpeech,
     stopWebSpeech,
+    startLiveCaption,
+    stopLiveCaption,
   };
 }

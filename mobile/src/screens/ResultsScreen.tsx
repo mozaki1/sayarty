@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,36 +11,62 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { ConversationThread } from '../components/ConversationThread';
+import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
+import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { colors } from '../theme/colors';
-import { AppLang, RankedCarDto, VoiceSearchResponse } from '../types/sayarty';
-import { SpeakOutcome } from '../utils/iraqiSpeaker';
+import { AppLang, ConversationTurn, RankedCarDto, VoiceSearchResponse } from '../types/sayarty';
+import { SpeakOutcome, unlockWebAudio } from '../utils/iraqiSpeaker';
 
 interface Props {
   lang: AppLang;
   loading: boolean;
+  serverVoiceAiReady: boolean;
   searchResult: VoiceSearchResponse | null;
   allCars: RankedCarDto[];
+  conversation: ConversationTurn[];
+  pendingSpeechPreview?: string | null;
   voiceEngineBadge: SpeakOutcome | null;
   onSelectCar: (car: RankedCarDto) => void;
-  onRefine: (followUpAr: string) => Promise<void>;
+  onRefine: (args: {
+    transcriptText?: string;
+    audioBase64?: string;
+    audioMimeType?: string;
+    previewText?: string;
+  }) => Promise<void>;
   onResetAll: () => void;
-  onBackToMic: () => void;
-  onReplayReply: () => void;
+  onReplayTurn: (turn: ConversationTurn) => void;
 }
 
 export function ResultsScreen({
   lang,
   loading,
+  serverVoiceAiReady,
   searchResult,
   allCars,
+  conversation,
+  pendingSpeechPreview,
   voiceEngineBadge,
   onSelectCar,
   onRefine,
   onResetAll,
-  onBackToMic,
-  onReplayReply,
+  onReplayTurn,
 }: Props) {
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
+  const { isRecording, startRecording, stopAndEncodeBase64 } = useVoiceRecorder();
+  const {
+    supported: webSpeechSupported,
+    isWebListening,
+    startWebSpeech,
+    stopWebSpeech,
+    startLiveCaption,
+    stopLiveCaption,
+  } = useBrowserIraqiSpeech();
+  const [liveCaption, setLiveCaption] = useState('');
+
+  const activeListening = isRecording || isWebListening;
+  const useBrowserFallback = Platform.OS === 'web' && !serverVoiceAiReady && webSpeechSupported;
+
   const cars = searchResult ? searchResult.cars : allCars;
   const chips = searchResult
     ? lang === 'ar'
@@ -46,50 +74,80 @@ export function ResultsScreen({
       : searchResult.understoodChipsEn
     : [t('كل السيارات المتوفرة', 'All Available Cars')];
 
+  async function handleFollowUpMic() {
+    if (loading) return;
+    unlockWebAudio();
+
+    if (useBrowserFallback) {
+      if (isWebListening) {
+        stopWebSpeech();
+        return;
+      }
+      setLiveCaption('');
+      startWebSpeech(
+        'ar-IQ',
+        (transcript) => {
+          setLiveCaption('');
+          void onRefine({ transcriptText: transcript, previewText: transcript });
+        },
+        () => setLiveCaption(''),
+        (partial) => setLiveCaption(partial)
+      );
+      return;
+    }
+
+    if (!isRecording) {
+      setLiveCaption('');
+      const ok = await startRecording();
+      if (!ok && Platform.OS !== 'web') {
+        Alert.alert(t('صلاحية المايكروفون', 'Mic Permission'), t('يرجى السماح بالمايكروفون.', 'Please allow mic access.'));
+        return;
+      }
+      if (ok && Platform.OS === 'web' && webSpeechSupported) {
+        startLiveCaption('ar-IQ', (partial) => setLiveCaption(partial));
+      }
+      return;
+    }
+
+    const previewSnapshot = liveCaption.trim() || undefined;
+    stopLiveCaption();
+    const audio = await stopAndEncodeBase64();
+    setLiveCaption('');
+    if (audio) {
+      await onRefine({
+        audioBase64: audio.base64,
+        audioMimeType: audio.mimeType,
+        previewText: previewSnapshot,
+      });
+    }
+  }
+
   return (
     <View style={styles.root}>
-      {/* Sayarty Iraqi Reply, Transcript Heard & Understood Filter Chips */}
-      <View style={styles.summaryCard}>
-        {searchResult?.transcriptAr ? (
-          <View style={styles.heardRow}>
-            <Ionicons name="mic-outline" size={14} color={colors.primary} />
-            <Text style={[styles.heardText, { textAlign: lang === 'ar' ? 'right' : 'left' }]}>
-              {t(`سمعتك: «${searchResult.transcriptAr}»`, `Heard: "${searchResult.transcriptAr}"`)}
+      {/* Live Conversation Thread & Understood Filter Chips */}
+      <View style={styles.topSection}>
+        {conversation.length > 0 || activeListening || loading ? (
+          <ConversationThread
+            lang={lang}
+            turns={conversation}
+            liveTranscript={activeListening ? liveCaption : pendingSpeechPreview}
+            isListening={activeListening}
+            isProcessing={loading}
+            compact
+            onReplayTurn={onReplayTurn}
+            onClearConversation={onResetAll}
+          />
+        ) : (
+          <View style={styles.summaryCard}>
+            <Text style={[styles.replyText, { textAlign: lang === 'ar' ? 'right' : 'left' }]}>
+              {t(`أكو ${cars.length} سيارة مفحوصة ومقيّمة حالياً.`, `Showing ${cars.length} ranked Iraqi cars.`)}
             </Text>
           </View>
-        ) : null}
-        <View style={styles.summaryHeader}>
-          <Text style={[styles.replyText, { textAlign: lang === 'ar' ? 'right' : 'left' }]}>
-            {searchResult
-              ? t(searchResult.spokenReplyAr, searchResult.spokenReplyEn)
-              : t(`أكو ${cars.length} سيارة مفحوصة ومقيّمة حالياً.`, `Showing ${cars.length} ranked Iraqi cars.`)}
-          </Text>
-          {searchResult && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Pressable onPress={onReplayReply} style={styles.speakerBtn}>
-                <Ionicons name="volume-high" size={16} color={colors.primary} />
-                <Text style={styles.tapPlayText}>
-                  {voiceEngineBadge === 'autoplay-blocked'
-                    ? t('اضغط للسماع', 'Tap to hear')
-                    : t('إعادة', 'Replay')}
-                </Text>
-              </Pressable>
-              <Pressable onPress={onResetAll}>
-                <Text style={styles.resetLink}>{t('الكل', 'All')}</Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-        {searchResult && voiceEngineBadge && (
+        )}
+
+        {searchResult && voiceEngineBadge === 'autoplay-blocked' && (
           <Text style={styles.voiceSourceLabel}>
-            {voiceEngineBadge === 'server-iraqi'
-              ? t(
-                  `🔊 صوت بغدادي ذكي (${searchResult.spokenAudioEngine ?? 'Gemini Iraqi'})`,
-                  `🔊 Iraqi AI Voice (${searchResult.spokenAudioEngine ?? 'Gemini Iraqi'})`
-                )
-              : voiceEngineBadge === 'autoplay-blocked'
-                ? t('🔊 اضغط أيقونة السماعة لسماع الرد بصوت عراقي', '🔊 Tap the speaker icon to hear the Iraqi voice reply')
-                : t('🔊 صوت المتصفح الافتراضي', '🔊 Browser Default TTS')}
+            {t('🔊 اضغط «اسمع بالعراقي» داخل المحادثة لسماع الرد', '🔊 Tap "Replay Iraqi" in the chat to hear the reply')}
           </Text>
         )}
 
@@ -102,24 +160,49 @@ export function ResultsScreen({
         </View>
       </View>
 
-      {/* One-Tap Iraqi Voice Follow-Up Bar */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.refineRow}>
-        <Pressable onPress={onBackToMic} style={styles.refinePrimary}>
-          <Ionicons name="mic" size={14} color={colors.primaryText} />
-          <Text style={styles.refinePrimaryText}>{t('اسأل سيارتي', 'Ask Sayarty')}</Text>
+      {/* Inline Voice Follow-Up Mic + One-Tap Iraqi Refinement Bar */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.refineBar}
+        contentContainerStyle={styles.refineRow}
+      >
+        <Pressable
+          onPress={handleFollowUpMic}
+          disabled={loading}
+          style={[styles.refinePrimary, activeListening && styles.refineRecording]}
+        >
+          <Ionicons name={activeListening ? 'stop' : 'mic'} size={14} color={colors.primaryText} />
+          <Text style={styles.refinePrimaryText}>
+            {activeListening
+              ? t('إيقاف وإرسال ⏹', 'Stop & Send ⏹')
+              : t('احچي متابعة', 'Speak Follow-Up')}
+          </Text>
         </Pressable>
-        <Pressable onPress={() => onRefine('ماكو أرخص شوية؟')} style={styles.refineChip}>
+        <Pressable
+          disabled={loading}
+          onPress={() => onRefine({ transcriptText: 'ماكو أرخص شوية؟', previewText: 'ماكو أرخص شوية؟' })}
+          style={styles.refineChip}
+        >
           <Text style={styles.refineChipText}>{t('«ماكو أرخص شوية؟»', '"Any cheaper?"')}</Text>
         </Pressable>
-        <Pressable onPress={() => onRefine('أكو بيها مجال؟')} style={styles.refineChip}>
+        <Pressable
+          disabled={loading}
+          onPress={() => onRefine({ transcriptText: 'أكو بيها مجال؟', previewText: 'أكو بيها مجال؟' })}
+          style={styles.refineChip}
+        >
           <Text style={styles.refineChipText}>{t('«أكو بيها مجال؟»', '"Negotiable?"')}</Text>
         </Pressable>
-        <Pressable onPress={() => onRefine('بس لون أبيض')} style={styles.refineChip}>
+        <Pressable
+          disabled={loading}
+          onPress={() => onRefine({ transcriptText: 'بس لون أبيض', previewText: 'بس لون أبيض' })}
+          style={styles.refineChip}
+        >
           <Text style={styles.refineChipText}>{t('«بس أبيض»', '"White only"')}</Text>
         </Pressable>
       </ScrollView>
 
-      {loading ? (
+      {loading && cars.length === 0 ? (
         <View style={styles.centerBox}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
@@ -197,67 +280,29 @@ export function ResultsScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  summaryCard: {
+  topSection: {
     marginHorizontal: 16,
-    marginTop: 12,
+    marginTop: 10,
+    gap: 8,
+  },
+  summaryCard: {
     padding: 14,
     borderRadius: 18,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: 10,
-  },
-  summaryHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  heardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.surfaceAlt,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-  },
-  heardText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
   },
   replyText: {
-    flex: 1,
     fontSize: 13,
     fontWeight: '700',
     color: colors.text,
     lineHeight: 20,
   },
-  resetLink: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  speakerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  tapPlayText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary,
-  },
   voiceSourceLabel: {
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
     color: colors.primary,
+    paddingHorizontal: 4,
   },
   chipWrap: {
     flexDirection: 'row',
@@ -275,6 +320,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.primary,
   },
+  refineBar: {
+    flexGrow: 0,
+  },
   refineRow: {
     paddingHorizontal: 16,
     paddingVertical: 10,
@@ -289,6 +337,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
+  },
+  refineRecording: {
+    backgroundColor: colors.danger,
   },
   refinePrimaryText: {
     fontSize: 12,

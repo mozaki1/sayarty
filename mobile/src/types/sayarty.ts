@@ -1,5 +1,17 @@
 export type AppLang = 'ar' | 'en';
 
+export interface ConversationTurn {
+  id: string;
+  role: 'user' | 'assistant';
+  textAr: string;
+  textEn?: string;
+  audioBase64?: string | null;
+  audioMimeType?: string | null;
+  audioEngine?: string | null;
+  matchCount?: number;
+  isLiveDraft?: boolean;
+}
+
 export type ImportSpec = 0 | 1 | 2 | 3 | 4 | 5;
 export type PaintStatus = 0 | 1 | 2 | 3 | 4;
 
