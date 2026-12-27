@@ -122,8 +122,8 @@ export function ResultsScreen({
     }
   }
 
-  return (
-    <View style={styles.root}>
+  const headerElement = (
+    <View style={styles.listHeader}>
       {/* Live Conversation Thread & Understood Filter Chips */}
       <View style={styles.topSection}>
         {conversation.length > 0 || activeListening || loading ? (
@@ -201,15 +201,23 @@ export function ResultsScreen({
           <Text style={styles.refineChipText}>{t('«بس أبيض»', '"White only"')}</Text>
         </Pressable>
       </ScrollView>
+    </View>
+  );
 
+  return (
+    <View style={styles.root}>
       {loading && cars.length === 0 ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={colors.primary} />
+        <View style={styles.root}>
+          <View style={styles.loadingHeaderPad}>{headerElement}</View>
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
         </View>
       ) : (
         <FlatList
           data={cars}
           keyExtractor={(item) => item.id}
+          ListHeaderComponent={headerElement}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
             <Pressable onPress={() => onSelectCar(item)} style={styles.carCard}>
@@ -280,8 +288,14 @@ export function ResultsScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  loadingHeaderPad: {
+    paddingHorizontal: 16,
+  },
+  listHeader: {
+    gap: 10,
+    marginBottom: 4,
+  },
   topSection: {
-    marginHorizontal: 16,
     marginTop: 10,
     gap: 8,
   },
@@ -322,10 +336,11 @@ const styles = StyleSheet.create({
   },
   refineBar: {
     flexGrow: 0,
+    flexShrink: 0,
+    minHeight: 40,
   },
   refineRow: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 4,
     gap: 8,
     alignItems: 'center',
   },
