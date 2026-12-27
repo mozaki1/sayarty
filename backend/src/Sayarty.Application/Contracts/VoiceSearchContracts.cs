@@ -52,7 +52,8 @@ public sealed record RankedCarDto(
     string DealBadgeAr,
     string DealBadgeEn,
     double SayartyScore,
-    ShowroomInfo Showroom
+    ShowroomInfo Showroom,
+    string[]? PhotoUrls = null
 );
 
 public sealed record VoiceSearchResponse(
@@ -77,7 +78,8 @@ public sealed record VoiceListingDraftRequest(
     string? AudioBase64,
     string? AudioMimeType,
     string? ShowroomNameAr,
-    string? DealerPhone
+    string? DealerPhone,
+    string[]? PhotoDataUrls = null
 );
 
 public sealed record VoiceListingDraftResponse(
@@ -126,7 +128,8 @@ public sealed record PublishListingRequest(
     bool AirbagsIntact,
     bool FloodFree,
     string? ShowroomNameAr,
-    string? DealerPhone
+    string? DealerPhone,
+    string[]? PhotoDataUrls = null
 );
 
 public sealed record ContactEventRequest(string Channel, string? SessionId);

@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -11,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { resolveMediaUrl } from '../api/sayartyApi';
 import { ConversationThread } from '../components/ConversationThread';
 import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
@@ -318,12 +320,20 @@ export function ResultsScreen({
           keyExtractor={(item) => item.id}
           ListHeaderComponent={headerElement}
           contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
+          renderItem={({ item }) => {
+            const thumbUri = resolveMediaUrl(item.photoUrls?.[0]);
+            return (
             <Pressable onPress={() => onSelectCar(item)} style={styles.carCard}>
               <View style={styles.carMainRow}>
-                <View style={styles.carIconBox}>
-                  <Ionicons name="car-sport-outline" size={32} color={colors.primary} />
-                  <Text style={styles.yearText}>{item.year}</Text>
+                <View style={styles.carThumbBox}>
+                  {thumbUri ? (
+                    <Image source={{ uri: thumbUri }} style={styles.carThumbImg} resizeMode="cover" />
+                  ) : (
+                    <Ionicons name="car-sport-outline" size={32} color={colors.primary} />
+                  )}
+                  <View style={styles.yearBadge}>
+                    <Text style={styles.yearBadgeText}>{item.year}</Text>
+                  </View>
                 </View>
 
                 <View style={styles.carInfo}>
@@ -378,7 +388,8 @@ export function ResultsScreen({
                 </Text>
               </View>
             </Pressable>
-          )}
+            );
+          }}
         />
       )}
     </View>
@@ -488,19 +499,33 @@ const styles = StyleSheet.create({
     gap: 12,
     alignItems: 'center',
   },
-  carIconBox: {
-    width: 72,
-    height: 72,
-    borderRadius: 16,
+  carThumbBox: {
+    width: 102,
+    height: 78,
+    borderRadius: 14,
     backgroundColor: colors.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+    position: 'relative',
   },
-  yearText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textMuted,
-    marginTop: 2,
+  carThumbImg: {
+    width: '100%',
+    height: '100%',
+  },
+  yearBadge: {
+    position: 'absolute',
+    bottom: 4,
+    left: 4,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+  },
+  yearBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   carInfo: { flex: 1, gap: 5 },
   titlePriceRow: {

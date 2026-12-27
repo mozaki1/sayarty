@@ -146,7 +146,8 @@ public sealed class SayartyRanker(
             DealBadgeAr: badgeAr,
             DealBadgeEn: badgeEn,
             SayartyScore: sayartyScore,
-            Showroom: c.Showroom);
+            Showroom: c.Showroom,
+            PhotoUrls: c.PhotoUrls);
     }
 
     private static IEnumerable<CarListing> FilterCars(IEnumerable<CarListing> cars, ParsedIraqiQuery q)

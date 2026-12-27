@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
+  Image,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -10,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { sayartyApi } from '../api/sayartyApi';
+import { resolveMediaUrl, sayartyApi } from '../api/sayartyApi';
 import { colors } from '../theme/colors';
 import { AppLang, RankedCarDto } from '../types/sayarty';
 
@@ -23,6 +25,12 @@ interface Props {
 
 export function CarDetailScreen({ lang, car, sessionId, onBack }: Props) {
   const t = (ar: string, en: string) => (lang === 'ar' ? ar : en);
+  const resolvedPhotos = (car.photoUrls ?? [])
+    .map((u) => resolveMediaUrl(u))
+    .filter((u): u is string => Boolean(u));
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [contactNote, setContactNote] = useState<string | null>(null);
+  const heroPhoto = resolvedPhotos[activePhotoIdx] ?? resolvedPhotos[0] ?? null;
 
   async function handleCall() {
     try {
@@ -44,13 +52,14 @@ export function CarDetailScreen({ lang, car, sessionId, onBack }: Props) {
     } catch {
       // non-blocking analytics
     }
-    Alert.alert(
-      t('محادثة داخل سيارتي', 'Sayarty In-App Chat'),
-      t(
-        `تم فتح المحادثة مع ${car.showroom.nameAr} بخصوص ${car.makeAr} ${car.modelAr} ${car.year}.`,
-        `Started in-app chat with ${car.showroom.nameEn} about the ${car.year} ${car.makeEn} ${car.modelEn}.`
-      )
+    const msg = t(
+      `تم فتح المحادثة مع ${car.showroom.nameAr} (${car.showroom.phoneNumber}) بخصوص ${car.makeAr} ${car.modelAr} ${car.year}.`,
+      `Started in-app chat with ${car.showroom.nameEn} (${car.showroom.phoneNumber}) about the ${car.year} ${car.makeEn} ${car.modelEn}.`
     );
+    setContactNote(msg);
+    if (Platform.OS !== 'web') {
+      Alert.alert(t('محادثة داخل سيارتي', 'Sayarty In-App Chat'), msg);
+    }
   }
 
   async function handleShare() {
@@ -85,11 +94,30 @@ export function CarDetailScreen({ lang, car, sessionId, onBack }: Props) {
         </Pressable>
       </View>
 
-      {/* Hero Summary Card */}
+      {/* Hero Photo & Summary Card */}
       <View style={styles.heroCard}>
-        <View style={styles.heroIcon}>
-          <Ionicons name="car-sport" size={44} color={colors.primary} />
-        </View>
+        {heroPhoto ? (
+          <View style={styles.heroPhotoWrap}>
+            <Image source={{ uri: heroPhoto }} style={styles.heroPhoto} resizeMode="cover" />
+          </View>
+        ) : (
+          <View style={styles.heroIcon}>
+            <Ionicons name="car-sport" size={44} color={colors.primary} />
+          </View>
+        )}
+        {resolvedPhotos.length > 1 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbStrip}>
+            {resolvedPhotos.map((uri, i) => (
+              <Pressable
+                key={i}
+                onPress={() => setActivePhotoIdx(i)}
+                style={[styles.miniThumbWrap, i === activePhotoIdx && styles.miniThumbActive]}
+              >
+                <Image source={{ uri }} style={styles.miniThumb} resizeMode="cover" />
+              </Pressable>
+            ))}
+          </ScrollView>
+        )}
         <Text style={styles.heroTitle}>
           {t(`${car.makeAr} ${car.modelAr}`, `${car.makeEn} ${car.modelEn}`)} {car.year}
         </Text>
@@ -143,6 +171,11 @@ export function CarDetailScreen({ lang, car, sessionId, onBack }: Props) {
       </View>
 
       {/* Action Buttons (Keeps users inside Sayarty) */}
+      {contactNote && (
+        <View style={styles.contactToast}>
+          <Text style={styles.contactToastText}>{contactNote}</Text>
+        </View>
+      )}
       <View style={styles.actionsRow}>
         <Pressable onPress={handleCall} style={styles.callBtn}>
           <Ionicons name="call" size={18} color={colors.primaryText} />
@@ -195,6 +228,50 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  heroPhotoWrap: {
+    width: '100%',
+    height: 205,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceAlt,
+  },
+  heroPhoto: {
+    width: '100%',
+    height: '100%',
+  },
+  thumbStrip: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  miniThumbWrap: {
+    width: 56,
+    height: 42,
+    borderRadius: 8,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  miniThumbActive: {
+    borderColor: colors.primary,
+  },
+  miniThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  contactToast: {
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#9CD5BE',
+    borderRadius: 12,
+    padding: 10,
+  },
+  contactToastText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.primary,
+    textAlign: 'center',
   },
   heroTitle: { fontSize: 19, fontWeight: '800', color: colors.text, textAlign: 'center' },
   priceLine: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },

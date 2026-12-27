@@ -323,6 +323,48 @@ public class SayartyCleanArchitectureTests
         Assert.Single(thanks.Cars);
     }
 
+    [Fact]
+    public async Task SqliteRepository_Seeds_21_Cars_With_Photos_And_Persists_Published_Showroom_Car()
+    {
+        string tempDb = Path.Combine(Path.GetTempPath(), $"sayarty-test-{Guid.NewGuid():N}.db");
+        try
+        {
+            var repo1 = new SqliteCarCatalogRepository(tempDb, _cleanliness, _fairPrice);
+            var initial = await repo1.GetAllAsync();
+            Assert.Equal(21, initial.Count);
+            Assert.All(initial, c => Assert.NotEmpty(c.PhotoUrls));
+
+            var dealerCar = new Sayarty.Domain.Entities.CarListing
+            {
+                Id = "IQ-CAR-TEST-999",
+                MakeKey = "hyundai", MakeAr = "هيونداي", MakeEn = "Hyundai",
+                ModelKey = "santafe", ModelAr = "سانتافي", ModelEn = "Santa Fe",
+                Year = 2022, ColorKey = "grey", ColorAr = "رمادي", ColorEn = "Grey",
+                BodyType = BodyType.Suv, PriceUsd = 32000, IsNegotiable = true, AcceptsTradeIn = false,
+                ImportSpec = ImportSpec.Gcc, PlateCityKey = "baghdad", PlateAr = "رقم بغداد", PlateEn = "Baghdad Plate",
+                MileageKm = 35000, EngineAr = "4 سلندر", EngineEn = "4-Cyl",
+                PaintStatus = PaintStatus.ZeroPaint,
+                ConditionSummaryAr = "بدون صبغ", ConditionSummaryEn = "Zero Paint",
+                Showroom = new Sayarty.Domain.Entities.ShowroomInfo("sh-az", "معرض أبو زينب — بغداد", "Abu Zainab", "بغداد", "Baghdad", "المنصور", "Al-Mansour", "+9647701234567", true, 0.95),
+                PhotoUrls = ["/cars/santafe-grey.jpg"]
+            };
+            dealerCar.ApplyValuation(96, 33000, DealBadge.FairPrice);
+            await repo1.AddAsync(dealerCar);
+
+            // Simulate full server restart by opening a fresh repository on the same SQLite file
+            var repo2 = new SqliteCarCatalogRepository(tempDb, _cleanliness, _fairPrice);
+            var reloaded = await repo2.GetByIdAsync("IQ-CAR-TEST-999");
+            Assert.NotNull(reloaded);
+            Assert.Equal(32000, reloaded.PriceUsd);
+            Assert.Equal("/cars/santafe-grey.jpg", reloaded.PhotoUrls[0]);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (File.Exists(tempDb)) File.Delete(tempDb);
+        }
+    }
+
     private sealed class StubVoiceProvider(string fakeTranscript) : IMultimodalVoiceProvider
     {
         public bool IsConfigured => true;

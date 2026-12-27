@@ -61,6 +61,7 @@ export interface RankedCarDto {
   dealBadgeEn: string;
   sayartyScore: number;
   showroom: ShowroomInfo;
+  photoUrls?: string[] | null;
 }
 
 export interface VoiceSearchRequest {
@@ -101,6 +102,7 @@ export interface VoiceListingDraftRequest {
   audioMimeType?: string | null;
   showroomNameAr?: string | null;
   dealerPhone?: string | null;
+  photoDataUrls?: string[] | null;
 }
 
 export interface VoiceListingDraftResponse {
@@ -150,4 +152,5 @@ export interface PublishListingRequest {
   floodFree: boolean;
   showroomNameAr?: string | null;
   dealerPhone?: string | null;
+  photoDataUrls?: string[] | null;
 }

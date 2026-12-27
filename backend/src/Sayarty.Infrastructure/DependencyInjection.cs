@@ -23,11 +23,17 @@ public static class DependencyInjection
             PooledConnectionLifetime = TimeSpan.FromMinutes(2)
         });
 
-        // Ontology & Persistence adapters (swappable to PostgreSQL/pgvector & Redis in production)
+        // Ontology & Persistent SQLite adapters (swappable to PostgreSQL/pgvector & Redis in production with 0 Application edits!)
+        string dbPath = configuration["Persistence:SqlitePath"]
+            ?? Path.Combine(AppContext.BaseDirectory, "data", "sayarty.db");
+
         services.AddSingleton<IIraqiOntologyProvider, DefaultIraqiAutomotiveOntologyProvider>();
-        services.AddSingleton<ICarCatalogRepository, InMemoryCarCatalogRepository>();
+        services.AddSingleton<ICarCatalogRepository>(sp => new SqliteCarCatalogRepository(
+            dbPath,
+            sp.GetRequiredService<Domain.Services.ICleanlinessScorer>(),
+            sp.GetRequiredService<Domain.Services.IFairPriceEngine>()));
         services.AddSingleton<IVoiceSessionStore, InMemoryVoiceSessionStore>();
-        services.AddSingleton<IFlywheelLogger, InMemoryFlywheelLogger>();
+        services.AddSingleton<IFlywheelLogger>(_ => new SqliteFlywheelLogger(dbPath));
 
         // Server-side Audio AI adapters (STT + Iraqi Brain + Iraqi Neural TTS)
         // Always inject IHttpClientFactory (never a single long-lived HttpClient!) to avoid stale sockets after idle/sleep.

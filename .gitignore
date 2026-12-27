@@ -23,6 +23,12 @@ npm-debug.*
 yarn-debug.*
 yarn-error.*
 
+# Local SQLite database
+**/*.db
+**/*.db-shm
+**/*.db-wal
+backend/src/Sayarty.Api/data/
+
 # Secrets & Environment
 **/.env
 **/.env.local

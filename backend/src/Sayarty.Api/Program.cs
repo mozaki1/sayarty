@@ -21,6 +21,7 @@ builder.Services.AddSayartyInfrastructure(builder.Configuration);
 var app = builder.Build();
 
 app.UseCors("SayartyMobile");
+app.UseStaticFiles();
 
 if (app.Environment.IsDevelopment())
 {

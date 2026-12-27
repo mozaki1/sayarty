@@ -34,6 +34,14 @@ export function getApiBaseUrl(): string {
   return resolved;
 }
 
+export function resolveMediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (/^(https?:|data:|file:|blob:)/i.test(trimmed)) return trimmed;
+  return `${getApiBaseUrl()}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${getApiBaseUrl()}${path}`;
   const response = await fetch(url, {

@@ -284,6 +284,47 @@ public static class IraqiSeedCatalog
             car.ApplyValuation(clean, valuation.EstimatedFairPriceUsd, valuation.Badge);
         }
 
-        return cars;
+        // Attach photorealistic showroom photos served directly from Sayarty.Api (/cars/*.png)
+        return cars.Select(c =>
+        {
+            var photo = ResolveShowroomPhoto(c.ModelKey, c.ColorKey, c.BodyType);
+            var copy = new CarListing
+            {
+                Id = c.Id, MakeKey = c.MakeKey, MakeAr = c.MakeAr, MakeEn = c.MakeEn,
+                ModelKey = c.ModelKey, ModelAr = c.ModelAr, ModelEn = c.ModelEn, Trim = c.Trim,
+                Year = c.Year, ColorKey = c.ColorKey, ColorAr = c.ColorAr, ColorEn = c.ColorEn,
+                BodyType = c.BodyType, PriceUsd = c.PriceUsd, IsNegotiable = c.IsNegotiable,
+                AcceptsTradeIn = c.AcceptsTradeIn, ImportSpec = c.ImportSpec,
+                PlateCityKey = c.PlateCityKey, PlateAr = c.PlateAr, PlateEn = c.PlateEn,
+                IsManifestOnly = c.IsManifestOnly, MileageKm = c.MileageKm,
+                EngineAr = c.EngineAr, EngineEn = c.EngineEn, IsHybrid = c.IsHybrid,
+                IsFuelEfficient = c.IsFuelEfficient, IsFamilyFriendly = c.IsFamilyFriendly,
+                PaintStatus = c.PaintStatus, RepaintedPanels = c.RepaintedPanels,
+                ChassisClean = c.ChassisClean, AirbagsIntact = c.AirbagsIntact, FloodFree = c.FloodFree,
+                ConditionSummaryAr = c.ConditionSummaryAr, ConditionSummaryEn = c.ConditionSummaryEn,
+                Showroom = c.Showroom, ListedAtUtc = c.ListedAtUtc,
+                PhotoUrls = [photo]
+            };
+            copy.ApplyValuation(c.CleanlinessScore, c.EstimatedFairPriceUsd, c.DealBadge);
+            return copy;
+        }).ToList();
     }
+
+    public static string ResolveShowroomPhoto(string modelKey, string colorKey, BodyType bodyType) => modelKey switch
+    {
+        "land_cruiser" or "prado" or "patrol" or "lx570" => "/cars/land-cruiser-white.jpg",
+        "tucson" or "rav4" => "/cars/tucson-white.jpg",
+        "sportage" => "/cars/sportage-white.jpg",
+        "santafe" or "grand_cherokee" => "/cars/santafe-grey.jpg",
+        "tahoe" or "sorento" => "/cars/tahoe-black.jpg",
+        "charger" or "challenger" or "300" => "/cars/charger-black.jpg",
+        "camry" or "corolla" or "sonata" => "/cars/camry-white.jpg",
+        "hilux" => "/cars/hilux-white.jpg",
+        _ => bodyType switch
+        {
+            BodyType.Pickup => "/cars/hilux-white.jpg",
+            BodyType.Suv => colorKey == "black" ? "/cars/tahoe-black.jpg" : "/cars/tucson-white.jpg",
+            _ => "/cars/sentra-silver.jpg"
+        }
+    };
 }
