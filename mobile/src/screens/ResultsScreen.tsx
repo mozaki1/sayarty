@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { resolveMediaUrl } from '../api/sayartyApi';
+import { resolveThumbUrl } from '../api/sayartyApi';
 import { ConversationThread } from '../components/ConversationThread';
 import { useBrowserIraqiSpeech } from '../hooks/useBrowserIraqiSpeech';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
@@ -321,7 +321,7 @@ export function ResultsScreen({
           ListHeaderComponent={headerElement}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => {
-            const thumbUri = resolveMediaUrl(item.photoUrls?.[0]);
+            const thumbUri = resolveThumbUrl(item.photoUrls?.[0]);
             const photoCount = item.photoUrls?.length ?? 0;
             return (
             <Pressable onPress={() => onSelectCar(item)} style={styles.carCard}>

@@ -42,6 +42,21 @@ export function resolveMediaUrl(url?: string | null): string | null {
   return `${getApiBaseUrl()}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
 }
 
+/**
+ * Resolves ultra-fast ~12KB thumbnail URL for feed cards & thumbnail strips (/cars/thumbs/*.jpg).
+ * Passes through uploaded data: URIs or external URLs unchanged.
+ */
+export function resolveThumbUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/cars/') && !trimmed.startsWith('/cars/thumbs/')) {
+    const fileName = trimmed.slice('/cars/'.length);
+    return `${getApiBaseUrl()}/cars/thumbs/${fileName}`;
+  }
+  return resolveMediaUrl(trimmed);
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${getApiBaseUrl()}${path}`;
   const response = await fetch(url, {

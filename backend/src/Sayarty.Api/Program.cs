@@ -6,6 +6,10 @@ using Sayarty.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("SayartyMobile", policy =>
@@ -20,8 +24,19 @@ builder.Services.AddSayartyInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
+app.UseResponseCompression();
 app.UseCors("SayartyMobile");
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        // Immutable 1-year cache for car showroom images -> 0ms instant loads on repeat views!
+        if (ctx.Context.Request.Path.StartsWithSegments("/cars", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        }
+    }
+});
 
 if (app.Environment.IsDevelopment())
 {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Image,
@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { resolveMediaUrl, sayartyApi } from '../api/sayartyApi';
+import { resolveMediaUrl, resolveThumbUrl, sayartyApi } from '../api/sayartyApi';
 import { colors } from '../theme/colors';
 import { AppLang, RankedCarDto } from '../types/sayarty';
 
@@ -32,9 +32,22 @@ export function CarDetailScreen({ lang, car, sessionId, onBack }: Props) {
   const resolvedPhotos = (car.photoUrls ?? [])
     .map((u) => resolveMediaUrl(u))
     .filter((u): u is string => Boolean(u));
+  const resolvedThumbs = (car.photoUrls ?? [])
+    .map((u) => resolveThumbUrl(u))
+    .filter((u): u is string => Boolean(u));
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [contactNote, setContactNote] = useState<string | null>(null);
+
+  // Preload all 4 gallery photos immediately so flipping angles or opening full-screen zoom is 0ms instant!
+  useEffect(() => {
+    setActivePhotoIdx(0);
+    resolvedPhotos.forEach((uri) => {
+      if (uri.startsWith('http')) {
+        void Image.prefetch(uri).catch(() => {});
+      }
+    });
+  }, [car.id]);
 
   const totalPhotos = resolvedPhotos.length;
   const safeIdx = totalPhotos > 0 ? Math.min(activePhotoIdx, totalPhotos - 1) : 0;
@@ -167,7 +180,7 @@ export function CarDetailScreen({ lang, car, sessionId, onBack }: Props) {
             style={styles.thumbScroll}
             contentContainerStyle={styles.thumbStrip}
           >
-            {resolvedPhotos.map((uri, i) => (
+            {resolvedThumbs.map((uri, i) => (
               <Pressable
                 key={i}
                 onPress={() => setActivePhotoIdx(i)}
@@ -293,7 +306,7 @@ export function CarDetailScreen({ lang, car, sessionId, onBack }: Props) {
               style={styles.lightboxThumbBar}
               contentContainerStyle={styles.lightboxThumbStrip}
             >
-              {resolvedPhotos.map((uri, i) => (
+              {resolvedThumbs.map((uri, i) => (
                 <Pressable
                   key={i}
                   onPress={() => setActivePhotoIdx(i)}
