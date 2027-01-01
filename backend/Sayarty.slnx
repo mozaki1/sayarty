@@ -29,5 +29,7 @@
     <File Path="../README.md" />
     <File Path="../docs/00-react-native-crash-course.md" />
     <File Path="../docs/01-architecture-and-algorithm.md" />
+    <File Path="../docs/02-phase2-product-roadmap.md" />
+    <File Path="../docs/03-voice-search-and-iraqi-accent-guide.md" />
   </Folder>
 </Solution>
