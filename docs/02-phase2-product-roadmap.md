@@ -65,16 +65,29 @@ Every showcase category must work **both** by tapping on the Home screen **and**
 
 ## 4. Phase 3 — Uncopyable Iraqi Moats (What Competitors Cannot Clone)
 
-1. **مستشار سيارتي الصادق — Iraqi Fair-Price Verification & VIN / Sonar Sheet Reader *(Top Priority Moat)*:**
-   - Buyers snap a photo of a car's **VIN (`رقم الشاصي`)** or **Sonar inspection sheet (`ورقة السونار`)** — or ask by voice: *«هاي التوسان تسوى شدتين ونص لو غالية؟»*
-   - Sayarty cross-checks real Iraqi street prices (Baghdad, Erbil, Basra, Mosul, Najaf), paint/airbag/flood deductions, and historical closed listings to reply in Baghdadi:
+### 4.1 مستشار سيارتي الصادق — Iraqi Fair-Price Verification & US Import VIN / Sonar Reader *(Top Priority Moat)*
+- **The #1 Fear in Iraq:** Hidden American salvage/flood/airbag/odometer fraud (`وارد أمريكي / سونار / رقم الشاصي`) and overpaying by 20–30 Waraqa.
+- **Buyer Experience:** Buyer snaps a photo of the **17-digit VIN (`رقم الشاصي`)** or **Sonar inspection sheet (`ورقة السونار`)** — or asks by voice: *«هاي التوسان تسوى شدتين ونص لو غالية؟»*
+- **3-Stage Iraqi Price Truth Engine (behind `IFairPriceEngine`):**
+  1. **Stage 1 (Day 1 — Already Built!):** `FairPriceEngine` + `CleanlinessScorer` baseline table calibrated monthly with Abu Zainab & trusted Al-Bayaa dealers for the top 30 Iraqi models (~80% of Baghdad volume).
+  2. **Stage 2 (US Import Fraud Killer — Legitimate VIN APIs):**
+     | API | Coverage | Pricing | Role in Sayarty |
+     |---|---|---|---|
+     | **NHTSA vPIC API** *(US Gov)* | Factory Make, Model, Year, Trim, Engine, Cylinders, Recalls | **100% FREE** (no key) | Day-1 free verification of year/engine/trim (`DecodeVinValues/{vin}?format=json`) |
+     | **ClearVin API** | Official **NMVTIS** salvage/flood/rebuilt titles **+ real US Auction Crash Photos** + odometer & theft | Free sandbox; paid B2B API / bulk plans | #1 Iraq killer feature — reveals real US crash photos + flood/airbag damage |
+     | **VinAudit API** | Official **NMVTIS** salvage/flood/total-loss, mileage rollback check, theft, US market value | Free eval (~100 calls); from ~\$100/mo | Budget-friendly NMVTIS history adapter |
+     | **VehicleDatabases / Auto.dev** | Modular VIN decode, auction history, US market valuation & repair estimates | Sandbox / 1,000 free calls/mo; from ~\$100–\$249/mo | Optional US valuation & repair cost layer |
+     - **Profit & Cost Strategy (Pay-Once, Cache-Forever):** Store every fetched VIN in a `VinReports` DB table so repeat lookups cost **\$0**. Charge buyers **\$2–\$3** per full VIN + Baghdadi Fair-Price report (vs. \$5–\$10 at local shops) or bundle into Showroom Pro!
+  3. **Stage 3 (Month 3+ — Uncopyable Baghdad Comps):** Compute live **Baghdad/Erbil comparable medians** from 500+ active listings + anonymous dealer closing prices (`خصم الفصال` 3%–7%) → turns Sayarty into the **Kelley Blue Book of Iraq**, speaking an honest fair range + negotiation advice in Baghdadi:
      > *«خويه سعر السوق ببغداد شدتين و 20 ورقة، المعرض طالب شدتين و 45 — يعني غالية بـ 25 ورقة وبيها صبغ باب، فاصل وياه على شدتين و 15!»*
-   - Turns Sayarty into the **Kelley Blue Book of Iraq**, continuously calibrated by real showroom prices and closed deals.
-2. **رادار سيارتي الصوتي — Live Voice Demand Radar (2-Sided Network Effect):**
-   - When a buyer asks for a car not currently listed, Sayarty offers 1-tap voice alert registration (*«أول ما تنزل هيچ سيارة أنبّهك فوراً»*).
-   - Verified showrooms see live aggregated Baghdad buyer demand (*«18 مشتري ببغداد يدورون هسه على توسان 2021 بيضة جوة شدتين ونص»*) — supply follows live buyers.
-3. **تقييم صدق المعرض — Verified Showroom Honesty Score:**
-   - Post-visit 1-tap buyer confirmation (*«طلعت السيارة نفس الوصف والصبغ؟»*) builds Iraq's first trusted `مطابق للوصف 98%` showroom badge.
+
+### 4.2 شوفني سيارتك لايف — Live Video Car Viewing & Live AI Camera
+- **Version 1 — Buyer ↔ Showroom Live Video Viewing (WebRTC via LiveKit / Agora, ~1¢/min):** Verified showrooms get a **«📹 شوف السيارة لايف»** button on `CarDetailScreen` for a 2-minute live walkthrough (engine start, odometer, AC, paint) — solves cross-governorate trust (Basra/Najaf/Erbil ↔ Baghdad) and kills fake/bait listings.
+- **Version 2 — Live AI Camera Car Expert (Gemini Live API):** Buyer or seller walks around any car live while Sayarty watches through the camera and speaks back in Baghdadi — capped at 60–90s free buyer checks/day (unlimited for paid dealers) to control streaming token cost.
+
+### 4.3 رادار سيارتي الصوتي & تقييم صدق المعرض
+- **Live Voice Demand Radar:** When a car isn't in stock, Sayarty registers a 1-tap voice alert and shows verified showrooms live Baghdad buyer demand (*«18 مشتري ببغداد يدورون هسه على توسان 2021 بيضة جوة شدتين ونص»*) — supply follows live buyers.
+- **Verified Showroom Honesty Score:** Post-visit 1-tap buyer feedback (*«طلعت السيارة نفس الوصف والصبغ؟»*) builds Iraq's first trusted `مطابق للوصف 98%` showroom badge.
 
 ---
 
@@ -82,11 +95,11 @@ Every showcase category must work **both** by tapping on the Home screen **and**
 
 | Layer | Planned Additions |
 |---|---|
-| **`Sayarty.Domain`** | `PlateNumberListing` entity, `ListingPromotion` (`BestDeal`, `LatestBoost`, `FeaturedSearch`, `VipPlate`), `PriceVerificationReport`, `BuyerDemandAlert`, extended `ParsedIraqiQuery` flags (`OnlyBestDeals`, `SortByLatest`, `ZeroKmOnly`, `SearchCategory`, `PlateDigitCount`). |
-| **`Sayarty.Application`** | `VideoListingUseCase`, `GetShowcaseUseCase`, `VerifyCarPriceUseCase`, `IVideoFrameExtractor` port, `IPlateNumberRepository` port, updated `IraqiDialectParser` + `SayartyRanker` + `IraqiReplyComposer` for Deals / Latest / Numbers voice queries. |
-| **`Sayarty.Infrastructure`** | `GeminiVideoListingAnalyzer` (multimodal video+audio → JSON + 8–10 timestamps), `GeminiSonarVinReader`, `FfmpegFrameExtractor`, `LocalOrBlobMediaStorage`, SQLite/Postgres tables for `Promotions`, `PlateNumbers`, and `DemandRadar`. |
-| **`Sayarty.Api`** | `GET /api/v1/showcase`, `POST /api/v1/voice/video-listing-draft`, `POST /api/v1/valuation/verify-price`, `GET /api/v1/plates`, `POST /api/v1/promotions/track-click`. |
-| **`mobile/`** | Swipeable 3-rail showcase strip on `VoiceHomeScreen`, video picker + 10-photo editor on `SellByVoiceScreen`, raise photo limit from `4` → `10`, VIN/Sonar price-check scanner, optional `▶ شاهد الفيديو` modal on `CarDetailScreen`. |
+| **`Sayarty.Domain`** | `PlateNumberListing`, `ListingPromotion` (`BestDeal`, `LatestBoost`, `FeaturedSearch`, `VipPlate`), `VinReport`, `PriceVerificationReport`, `BuyerDemandAlert`, extended `ParsedIraqiQuery` flags (`OnlyBestDeals`, `SortByLatest`, `ZeroKmOnly`, `SearchCategory`, `PlateDigitCount`). |
+| **`Sayarty.Application`** | `VideoListingUseCase`, `GetShowcaseUseCase`, `VerifyCarPriceUseCase`, `IVinHistoryProvider` port, `IVideoFrameExtractor` port, `IPlateNumberRepository` port, updated `IraqiDialectParser` + `SayartyRanker` + `IraqiReplyComposer` for Deals / Latest / Numbers voice queries. |
+| **`Sayarty.Infrastructure`** | `NhtsaVinProvider` (free), `ClearVinProvider` / `VinAuditProvider` (NMVTIS + auction photos), `SqliteVinReportCache`, `GeminiVideoListingAnalyzer` (video+audio → JSON + 8–10 timestamps), `GeminiSonarVinReader`, `FfmpegFrameExtractor`, `LocalOrBlobMediaStorage`, SQLite/Postgres tables for `Promotions`, `PlateNumbers`, `VinReports`, and `DemandRadar`. |
+| **`Sayarty.Api`** | `GET /api/v1/showcase`, `POST /api/v1/voice/video-listing-draft`, `POST /api/v1/valuation/verify-price`, `GET /api/v1/vin/{vin}`, `GET /api/v1/plates`, `POST /api/v1/promotions/track-click`. |
+| **`mobile/`** | Swipeable 3-rail showcase strip on `VoiceHomeScreen`, video picker + 10-photo editor on `SellByVoiceScreen`, raise photo limit from `4` → `10`, VIN/Sonar price-check scanner, optional `▶ شاهد الفيديو` & `📹 شوف السيارة لايف` buttons on `CarDetailScreen`. |
 
 ---
 
@@ -94,5 +107,5 @@ Every showcase category must work **both** by tapping on the Home screen **and**
 
 1. **Now:** Finish learning the Phase 1 codebase (React Native frontend + `.NET 11` backend).
 2. **Pre-Pilot Hardening:** Rotate Gemini API key → Deploy `Sayarty.Api` to Azure Container Apps (`uaenorth`) → Build installable Android `.apk` / iOS TestFlight via EAS for **Abu Zainab's** Baghdad showroom pilot.
-3. **Phase 2 Build:** Ship **Voice-Searchable Showcase Rails (Best Deals / Latest / New & VIP Numbers)** + **Showroom Video-to-Listing (8–10 Photo Gallery)**.
-4. **Phase 3 Moat:** Ship **Iraqi Fair-Price Verification (VIN / Sonar Reader)** + **Live Voice Demand Radar** + **Showroom Honesty Score**.
+3. **Phase 2 Build:** Ship **Voice-Searchable Showcase Rails (Best Deals / Latest / New & VIP Numbers)** + **Showroom Video-to-Listing (8–10 Photo Gallery)** + **Free NHTSA VIN Decode**.
+4. **Phase 3 Moat:** Ship **Iraqi Fair-Price Verification (ClearVin/VinAudit + Cached `VinReports` + Baghdad Comps)** + **Live Showroom Video / AI Camera** + **Live Voice Demand Radar & Honesty Score**.
